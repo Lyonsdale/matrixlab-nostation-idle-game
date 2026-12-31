@@ -54,8 +54,8 @@ Mostly, yes. The screen has five pages and only the first two are replaced:
 | Typing, remapping, layers, macros, lighting, USB ports | Works as before |
 | Temperature/humidity, USB and overview pages | Work as before |
 | `Screen DISK` | Works as before |
-| Custom image page | **Not available**: replaced by the idle game. Images you upload are not shown |
-| Stock time page | **Not available**: replaced by the new clock page. The overview page still shows the time |
+| Custom image page (page 1) | **Not available**: replaced by the idle game. Images you upload are not shown |
+| Stock "Time" page (page 2) | **Replaced** by the new clock page. Two stock pages show the time and **only this one is replaced**. The other one, "Overview" (page 5), is untouched and still shows the stock time |
 | Firmware update on the official web page | **Do not use it**: it may erase the running firmware |
 
 To get everything back, flash the stock firmware again. The [user manual](docs/manual.en.md#what-was-changed-in-the-main-chip-firmware) lists what was changed in the main chip firmware.

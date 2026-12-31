@@ -39,8 +39,8 @@ The top row shows the five stock pages, the bottom row shows them after flashing
 | Typing, remapping, layers, macros, lighting, USB ports | Works as before |
 | Temperature/humidity, USB and overview pages | Work as before |
 | `Screen DISK` | Works as before |
-| Custom image page | **Not available**: replaced by the idle game. Images uploaded on the web page are not shown, but the image file is still there |
-| Stock time page | **Not available**: replaced by the new clock page. The overview page still shows the time |
+| Custom image page (page 1) | **Not available**: replaced by the idle game. Images uploaded on the web page are not shown, but the image file is still there |
+| Stock "Time" page (page 2) | **Replaced** by the new clock page. Two stock pages show the time and **only this one is replaced**. The other one, "Overview" (page 5), is untouched and still shows the stock time |
 | Firmware update on the official web page | **Do not use it**: it may erase the running firmware |
 
 What works differently:
