@@ -296,6 +296,7 @@ __attribute__((used)) void screen_hook(void)
     if (!OURS(mode)) link_take_frame(0xFF);     // 在原廠頁面時收到的畫面不留，免得切回來時先閃一張舊的
     link_keys();
     link_status();
+    link_clock();
     link_remote();
     remote_task();
 #endif

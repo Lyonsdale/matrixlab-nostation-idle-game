@@ -6,6 +6,7 @@
 #define T_START   3000                          // 等原廠開機完成
 #define T_ALIVE   2000                          // 多久沒收到畫面算失聯
 #define T_RTC     3600000u                      // 對時間隔，避免太常寫時鐘晶片
+#define T_CLOCK   10000                         // 多久把時鐘晶片的時間送給 ESP32 一次
 #define MAX_BODY  1024
 #define PKTS      4                             // 每圈最多收幾個 USB 封包，避免拖慢按鍵掃描
 
@@ -256,6 +257,30 @@ void link_status(void)
     if (!send('S', &now, 1)) return;
     last = now & 1;
     up = told = true;
+}
+
+// 讀時鐘晶片（RTC8563）的 7 個暫存器送給 ESP32。時鐘沒有備用電源，斷過電就無效：秒的最高位元（VL）會是 1，寫入時間後才清掉。
+// 原廠的讀取函式會丟掉這個位元，所以直接讀暫存器。正常約 0.3 ms；逾時設短一點，晶片沒回應時不拖慢按鍵掃描
+void link_clock(void)
+{
+    static const uint8_t mask[7] = {0x7F, 0x7F, 0x3F, 0x3F, 0x07, 0x1F, 0xFF}, lo[7] = {0, 0, 0, 1, 0, 1, 0x24}, hi[7] = {0x59, 0x59, 0x23, 0x31, 0x07, 0x12, 0x99};      // 秒 分 時 日 星期 月 年（BCD）
+    static uint32_t t;
+    static bool up;
+    const uint32_t now = stock_millis();
+    if (ph != L_UP) { up = false; return; }
+    if (STOCK_ASLEEP || !STOCK_I2C || (up && now - t < T_CLOCK)) return;
+    up = true;
+    t  = now;
+    uint8_t r[7];
+    if (stock_i2c_read(STOCK_I2C, 0xA2, 2, r, 7, 5) || r[0] & 0x80) return;
+    for (int i = 0; i < 7; i++) {
+        r[i] &= mask[i];
+        if (r[i] < lo[i] || r[i] > hi[i] || (r[i] & 15) > 9) return;
+        r[i] = (r[i] >> 4) * 10 + (r[i] & 15);
+    }
+    const uint16_t y = 2000 + r[6];
+    const uint8_t b[8] = {y >> 8, y, r[5], r[3], r[4] ? r[4] : 7, r[2], r[1], r[0]};
+    if (!send('D', b, 8)) t = now - T_CLOCK + 500;              // ESP32 正忙，半秒後再試
 }
 
 void link_remote(void)

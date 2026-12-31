@@ -315,9 +315,9 @@ def pkt(t, b=b''): h = t.encode() + len(b).to_bytes(2, 'little') + b; return b'\
 class Feed(Link):
     """執行 link.c 的 ESP32：收到 'R' 才回畫面（取自 work/frames.bin），每 10 秒送時間。DTR/RTS 不可被拉起。
     feed-ok, feed-noise=封包之間夾文字, feed-bad=每 3 張壞一張, feed-mute=連得上但不說話, feed-gone=5 到 9 秒之間離線,
-    feed-badtime=時間不合理, feed-absent=沒接"""
+    feed-badtime=時間不合理, feed-absent=沒接, feed-nontp=沒有網路時間（不送 'T'）"""
     def __init__(s, mode, reg, now):
-        super().__init__('log-silent', reg, now); s.v = mode[5:]; s.otog = 0; s.rxb = b''; s.nreq = 0; s.good = []; s.nbad = 0; s.climate = set(); s.keys = []; s.busy_until = 0; s.replies = []; s.next = 0; s.when = []; s.pages = []; s.want = None; s.contrast = []; s.states = []     # want＝要鍵盤用的螢幕對比（每張畫面前送 'B'），None＝不送；contrast＝鍵盤每次回報的對比
+        super().__init__('log-silent', reg, now); s.v = mode[5:]; s.otog = 0; s.rxb = b''; s.nreq = 0; s.good = []; s.nbad = 0; s.climate = set(); s.keys = []; s.clocks = []; s.busy_until = 0; s.replies = []; s.next = 0; s.when = []; s.pages = []; s.want = None; s.contrast = []; s.states = []     # want＝要鍵盤用的螢幕對比（每張畫面前送 'B'），None＝不送；contrast＝鍵盤每次回報的對比
         d = open('work/frames.bin', 'rb').read(); s.fr = [d[i:i + 1024] for i in range(0, len(d), 1024)]; s.wasgone = False
     def there(s):
         n = s.now()
@@ -348,6 +348,7 @@ class Feed(Link):
         if len(d) == 13 and d == pkt('K', d[5:11]): s.keys.append(tuple(d[5 + 2 * i] | d[6 + 2 * i] << 8 for i in range(3))); return
         if len(d) == 10 and d == pkt('p', d[5:8]): s.replies.append((s.now(), *d[5:8])); return
         if len(d) == 8 and d == pkt('S', d[5:6]): s.states.append(d[5]); return        # 鍵盤的狀態：bit0 電腦睡眠中、bit1 外掛開機後第一次回報
+        if len(d) == 15 and d == pkt('D', d[5:13]): s.clocks.append((s.now(), d[5] << 8 | d[6], *d[7:13])); return        # 時鐘晶片的時間：年 月 日 星期 時 分 秒
         if len(d) not in (10, 11) or d != pkt('R', d[5:-2]): s.err.append('不認得的封包 ' + d.hex(' ')); return
         s.climate.add((d[5], d[6])); s.pages.append(d[7]); s.contrast.append(d[8] if len(d) == 11 else None)      # 溫度、濕度、頁碼、螢幕目前的對比（舊外掛沒有）
         s.nreq += 1; s.when.append(s.now())
@@ -359,6 +360,6 @@ class Feed(Link):
         else: s.good.append(f)
         s.out((b'I (123) wifi: hello \xa5 world\r\n' if s.v == 'noise' else b'') + (pkt('B', bytes([s.want])) if s.want is not None else b'') + bytes(b))
     def do_in(s):
-        if s.pend >> 11 & 15 and s.now() >= s.next and s.v != 'mute':
+        if s.pend >> 11 & 15 and s.now() >= s.next and s.v not in ('mute', 'nontp'):
             s.next = s.now() + 10000; s.out(pkt('T', bytes((0x07, 0xE0, 13, 1, 1, 25, 0, 0)) if s.v == 'badtime' else bytes((0x07, 0xEA, 12, 24, 4, 15, 42, 36))))
         super().do_in()

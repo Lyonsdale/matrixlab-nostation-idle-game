@@ -1,8 +1,8 @@
 """在 ESP32-C3 模擬器（QEMU，虛擬網路線）測試開機、網頁、OTA、簽章與自動退回。由 tools/test_esp32.sh 執行；ota、api、guard、switch、awake、timer 六段互不相依，同時跑。
-環境變數 QEMU_PORT＝第一個埠（預設 18180，連用 8 個；同一台電腦有別人在測時錯開）。PTFILE＝改用另一份分割表（例如加大的配置）；migrate 這一段測換配置，見 tools/test_big_layout.sh。"""
+環境變數 QEMU_PORT＝第一個埠（預設 18180，連用 11 個；同一台電腦有別人在測時錯開）。PTFILE＝改用另一份分割表（例如加大的配置）；migrate 這一段測換配置，見 tools/test_big_layout.sh。"""
 import http.client, json, os, re, socket, struct, subprocess, sys, threading, time
 D, SEC, QEMU, PART = sys.argv[1], sys.argv[2], os.path.join(os.environ.get('NOSTATION_BUILD') or os.path.expanduser('~/nostation-build'), 'esp/qemu/run'), sys.argv[4]
-PORT = int(os.environ.get('QEMU_PORT', 18180)) + ('ota', 'api', 'guard', 'switch', 'awake', 'timer', 'migrate', 'solo').index(PART)
+PORT = int(os.environ.get('QEMU_PORT', 18180)) + ('ota', 'api', 'guard', 'switch', 'awake', 'timer', 'migrate', 'solo', 'first', 'drop', 'same').index(PART)
 SOLO = bool(os.environ.get('SOLO'))             # 測沒有 WiFi 更新的版本（qemusolo-*）
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import esp_flash as E, make_esp_uf2 as M
 T = sys.argv[3]; FLASH = T + '/flash-%s.bin' % PART
@@ -16,7 +16,7 @@ def solo(v='1.0.0'): d = '%s/qemusolo-%s/' % (D, v); return M.parts(rd(d + 'boot
 def fresh(boot=D + '/qemu-1.0.0/bootloader.bin'):
     f = bytearray(b'\xff' * 0x400000)
     if SOLO:
-        for a, b in solo(): f[a:a + len(b)] = b
+        for a, b in solo('1.0.6' if PART == 'first' else '1.0.0'): f[a:a + len(b)] = b
         open(FLASH, 'wb').write(f); return
     for a, b in ((0, rd(boot)), (0x8000, PT), (LAY['ota_0'][0], img('1.0.0')), (LAY['secret'][0], rd(SEC + '/secret.bin'))): f[a:a + len(b)] = b
     open(FLASH, 'wb').write(f)
@@ -189,7 +189,7 @@ if PART == 'api':
     if SOLO: 
         # 每一支 API（web.c 註冊的）：不帶標頭要拒絕，帶任何一種標頭、不管內容都收。wifi 送不合格的名稱，過了標頭檢查才會回 400，不會真的改設定
         def hit(m, path, body, h): c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=30); c.request(m, path, body, h); r = c.getresponse(); r.read(); c.close(); return r.status
-        src = re.findall(r'\{"(/api/[a-z-]+)", HTTP_(\w+)', re.sub(r'#if !CONFIG_NOSTATION_SOLO.*?#endif', '', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'esp32', 'main', 'web.c'), encoding='utf-8').read(), flags=re.S))
+        src = re.findall(r'\{"(/api/[a-z-]+)", HTTP_(\w+)', re.sub(r'#if (!CONFIG_NOSTATION_SOLO|CONFIG_NOSTATION_TEST).*?#endif', '', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'esp32', 'main', 'web.c'), encoding='utf-8').read(), flags=re.S))
         ALL = {('/api/scan', 'GET'): (None, 200), ('/api/wifi', 'POST'): ('{"ssid":"","pass":""}', 400), ('/api/txpower', 'POST'): ('{"v":34}', 200), ('/api/usage', 'POST'): ('{"A":1}', 200), ('/api/usage', 'GET'): (None, 200),
                ('/api/awake', 'POST'): ('{"on":false}', 200), ('/api/mdns', 'POST'): ('{"on":true}', 200), ('/api/oled', 'POST'): ('{"contrast":207,"hold":1}', 200)}
         check('測試涵蓋每一支 API（狀態頁除外）', set(src) - {('/api/status', 'GET')} == set(ALL), set(src) ^ set(ALL)); r = {k: hit(k[1], k[0], v[0], {}) for k, v in ALL.items()}; check('沒帶標頭：每一支都拒絕（擋別的網站代送）', all(x == 403 for x in r.values()), r)
@@ -332,6 +332,92 @@ if PART == 'timer':                      # 計時器的三顆鍵（右邊數來�
     def st(v): b = b'S\1\0' + bytes([v]); vm.p.stdin.write((b'\xa5\x5a' + b + crc(b).to_bytes(2, 'little')).replace(b'\1', b'\1\1')); vm.p.stdin.flush(); time.sleep(.2)
     st(1); time.sleep(.5); st(0); play(want0, 1); check('電腦睡眠、醒來：和遊戲一起重來，計時器取消', tm() == 0 and status()['link']['games'] == n + 1, (tm(), n, status()['link']['games']))
     check('沒有當掉', 'Guru' not in vm.log and 'rst:0x' not in vm.log[-3000:], vm.log[-300:]); vm.cut()
+
+if PART == 'same':                       # 原則：不需要網路的功能，沒有 WiFi 時也不可停用、變慢或被蓋住。五種網路狀態各跑同一組檢查，和連著 WiFi 時比
+    fresh(); vm = Vm(); status(); end = time.time() + 60; base = {}
+    while time.time() < end and not status()['link']['ntp']: time.sleep(1)
+    def tx(b): vm.p.stdin.write(b.replace(b'\1', b'\1\1')); vm.p.stdin.flush()
+    def ask1(w): vm.p.stdin.write(w); vm.p.stdin.flush()
+    def kp(*rows): b = b'K\6\0' + b''.join(x.to_bytes(2, 'little') for x in rows); tx(b'\xa5\x5a' + b + crc(b).to_bytes(2, 'little')); time.sleep(.1)
+    def run(w, secs, gap=.033):                                  # 照實機的速度要畫面，回傳收到的畫面
+        n = len(vm.raw); k = 0; a = time.time()
+        while time.time() < a + secs: ask1(w); k += 1; time.sleep(gap)
+        time.sleep(.3); return [b for t, b in packets(vm.raw[n:]) if t == 'F'], k
+    bit = lambda f, x, y: f[(y >> 3) * 128 + x] >> (y & 7) & 1
+    def digits(f):                                               # 時鐘頁上的溫濕度（24 度 56%）：在三種版面的哪一種看得到
+        g24, g56 = ([[0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1], [0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0]], [[1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0], [0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0]])
+        has = lambda g, x0, y0: all(bit(f, x0 + 5 * k + i % 4, y0 + i // 4) == v for k, d in enumerate(g) for i, v in enumerate(d))
+        return '用量版面' if has(g24, 107, 15) and has(g56, 107, 24) else '熱點頁' if has(g24, 111, 15) and has(g56, 111, 25) else '大時間' if all(bit(f, 70, y) == y % 2 for y in range(3, 31)) and any(bit(f, x, y) for x in range(85, 100) for y in range(3, 15)) else None
+    cut = lambda f: all(x & 1 for x in f[128:256]) and all(x & 2 for x in f[512:640])
+    for name, cmds in (('連著 WiFi', 'n'), ('連不上（還沒開熱點）', 'N'), ('開著熱點', 'H'), ('有手機連著熱點', 'C'), ('手機離開、又連上 WiFi', 'cn')):
+        for c in cmds: tx(c.encode()); time.sleep(.2)
+        vm.raw = b''; vm.log = vm.log[-3000:]      # 紀錄越積越長會拖慢測試自己，看起來像韌體變慢
+        run(want0, .5); status(); F, k = run(want0, 4); s = status(); d = s['link']; check(name + '：遊戲會動，要幾張就給幾張', len(F) == k and len(set(F)) > k * .8, (len(F), k, len(set(F))))
+        if not base: base.update(k=k, draw=d['draw_us'], gap=d['gap_us'])
+        print('      每秒 %.1f 張，畫一張最多 %.1f ms' % (len(F) / 4, d['draw_us'] / 1000)); check(name + '：沒有變慢', k >= base['k'] * .9 and d['draw_us'] < base['draw'] * 1.6 and d['bad'] == 0, (k, d['draw_us'], base))
+        ask1(want0); time.sleep(.1); g = s['link']['games']
+        for i in range(2): kp(0, 0, 16); ask1(want0); kp(0, 0, 0); ask1(want0)
+        F, k = run(want0, 4); check(name + '：大招放得出來', any(cut(f) for f in F)); run(want0, 6, .02); ask1(want0); time.sleep(.1); kp(0, 0, 4); run(want0, .4); a = status()['link']['hold']; ask1(want0); kp(0, 0, 0); check(name + '：按住小招會連發', a == 1, a)
+        ask1(want0); time.sleep(.1); kp(256, 0, 0); kp(0, 0, 0); e = time.time() + 25
+        while time.time() < e and status()['link']['timer'] != 3: run(want0, .5)
+        ask1(want0); time.sleep(.1); kp(0, 256, 0); kp(0, 0, 0); run(want0, .5); a = status()['link']['timer']; run(want, .5); run(want0, .5); b = status()['link']['timer']; check(name + '：計時器能開始，換頁再回來還在倒數', (a, b) == (4, 4), (a, b))
+        ask1(want0); time.sleep(.1); kp(0, 256, 0); run(want0, 1.5); kp(0, 0, 0); e = time.time() + 15
+        while time.time() < e and status()['link']['timer']: run(want0, .5)
+        P = lambda: [b for t, b in packets(vm.raw) if t == 'P' and b[2] == 0xA7]
+        for w, q in ((want0, '遊戲頁'), (want, '時鐘頁')):
+            n = len(P()); ask1(w); time.sleep(.1); kp(2, 0, 0); kp(0, 0, 0); time.sleep(.4); a = status()['awake']; m = len(P()); ask1(w); time.sleep(.1); kp(2, 0, 0); kp(0, 0, 0); b = status()['awake']; check('%s：喚醒鍵在%s可開可關，而且真的送出喚醒鍵' % (name, q), (a, b) == (True, False) and m > n, (a, b, m - n))
+        run(want0, .3); F, k = run(want, 3); r = {digits(f) for f in F}; check(name + '：剛換到時鐘頁就看得到溫濕度', len(F) == k and None not in r, r); F, k = run(want, 16 if cmds == 'H' else 4, .1); r = {digits(f) for f in F}; check(name + '：停在時鐘頁一直看得到溫濕度', None not in r, r)
+        n = status()['presses']; [kp(1, 0, 0) or kp(0, 0, 0) for i in range(5)]; check(name + '：按鍵一個都沒漏，遊戲沒有重來', status()['presses'] == n + 5 and status()['link']['games'] == g and status()['held'] == 0, (n, status()['presses'], g, status()['link']['games']))
+    check('沒有當掉', 'Guru' not in vm.log, vm.log[-300:]); vm.cut()
+
+if PART in ('first', 'drop'):            # 沒有 WiFi 也能用。first＝全新裝置（1.0.6：沒設定過 WiFi 就開熱點，和真的一樣），一路到設定好重開機；drop＝連著時斷線、開熱點、再連上
+    fresh(); vm = Vm(); s = status(); t0 = time.time()
+    def tx(b): vm.p.stdin.write(b.replace(b'\1', b'\1\1')); vm.p.stdin.flush()
+    def sim(c): tx(c.encode()); time.sleep(.3)                   # 改變網路狀態，見 net.c 的 net_sim
+    def dt(*t): b = b'D\x08\0' + bytes((t[0] >> 8, t[0] & 255, *t[1:])); tx(b'\xa5\x5a' + b + crc(b).to_bytes(2, 'little')); time.sleep(.2)      # 鍵盤時鐘晶片的時間
+    def kp(*rows): b = b'K\6\0' + b''.join(x.to_bytes(2, 'little') for x in rows); tx(b'\xa5\x5a' + b + crc(b).to_bytes(2, 'little')); time.sleep(.1)
+    def watch(secs, w=want, gap=.1):                             # 一直要畫面，回傳 [(過了幾秒, 畫面)]
+        n = len(vm.raw); a = time.time(); at = []
+        while time.time() < a + secs: vm.p.stdin.write(w); vm.p.stdin.flush(); at.append(time.time() - a); time.sleep(gap)
+        time.sleep(.4); return list(zip(at, [b for t, b in packets(vm.raw[n:]) if t == 'F']))
+    text = lambda f, y0, y1: tuple(f[(y >> 3) * 128 + x] >> (y & 7) & 1 for y in range(y0, y1) for x in range(128))
+    dotted = lambda f: all((f[(y >> 3) * 128 + 70] >> (y & 7) & 1) == y % 2 for y in range(3, 31)); cut = lambda f: all(x & 1 for x in f[128:256]) and all(x & 2 for x in f[512:640])      # 大時間布局；大招特寫
+    here = lambda: time.gmtime(status()['time'] + 8 * 3600); T = lambda: [b for t, b in packets(vm.raw) if t == 'T']; page = lambda: watch(.4, want0)
+    def hot15(name, hot):                                        # 換到時鐘頁：先是熱點資訊，15 秒後換成時鐘
+        page(); r = watch(18); k = [t for t, f in r if hot(f)]; check(name, k and k[0] < 1 and 13.5 < k[-1] < 16.5 and all(hot(f) for t, f in r if t < 13.5) and all(dotted(f) for t, f in r if t > 16.5), (k[:1], k[-1:], len(r)))
+    def play(name):                                              # 遊戲頁照常玩：會動、放得出大招、計時器進得去
+        a = watch(2, want0); b = [f for t, f in a]
+        vm.p.stdin.write(want0); vm.p.stdin.flush(); time.sleep(.1)
+        for i in range(2): kp(0, 0, 16); vm.p.stdin.write(want0); vm.p.stdin.flush(); kp(0, 0, 0); vm.p.stdin.write(want0); vm.p.stdin.flush()
+        c = watch(4, want0, .05); check(name + '：畫面會動、連按兩下放得出大招', len(set(b)) > 5 and any(cut(f) for t, f in c), (len(set(b)), sum(cut(f) for t, f in c))); watch(6, want0, .02)      # 等大招放完，不然下一次連按會被當成大招進行中
+    if PART == 'first':
+        check('全新裝置：沒連上、開著設定熱點、沒有時間', s.get('setup') is True and s['ip'] == '0.0.0.0' and s['time'] < 1700000000 and s['link']['ntp'] == 0, s); r = watch(2); H = text(r[-1][1], 4, 32); hot = lambda f: text(f, 4, 32) == H
+        pw = re.search(rb'[a-hj-km-np-z2-9]{10}\0', rd(FLASH)[0x9000:0xF000]); check('時鐘頁顯示三列熱點資訊（名稱、密碼、網址）', pw and all(any(text(r[-1][1], y, y + 8)) for y in (4, 14, 24)) and not dotted(r[-1][1]))
+        play('沒有 WiFi、沒有時間'); a = watch(2, want_old); check('舊外掛（沒有頁碼）沒有 WiFi 時也能打怪', len({f for t, f in a}) > 5 and not any(hot(f) for t, f in a))
+        r = watch(18); check('沒有時間時一直顯示熱點資訊', all(hot(f) for t, f in r), sum(not hot(f) for t, f in r)); aw = lambda x: req('POST', '/api/awake', x, own=True)[0]
+        tap = lambda: (vm.p.stdin.write(want), vm.p.stdin.flush(), time.sleep(.1), kp(2, 0, 0), kp(0, 0, 0), status()['awake'])[-1]; a = tap(); b = tap(); check('顯示熱點資訊時喚醒鍵也有作用', (a, b) == (True, False), (a, b)); check('沒有時間時「開到幾點」回 409', aw('{"on":true,"until":"12:30"}') == 409)
+        for x in ((2000, 1, 1, 6, 0, 0, 0), (2026, 13, 1, 1, 0, 0, 0), (2026, 12, 31, 4, 25, 0, 0)): dt(*x)
+        check('不合理的時間不採用', status()['time'] < 1700000000); r = watch(16.5); dt(2026, 12, 31, 4, 23, 59, 50); r = watch(2); h = here(); check('收到鍵盤時鐘的時間：馬上可用', (h.tm_year, h.tm_mon, h.tm_mday, h.tm_hour, h.tm_min) == (2026, 12, 31, 23, 59) and status()['link']['ntp'] == 0, h[:6])
+        check('已經停在時鐘頁很久：有時間就直接換成時鐘', dotted(r[-1][1]) and not hot(r[-1][1])); hot15('有時間：換到時鐘頁先顯示熱點資訊 15 秒，再換成時鐘', hot); h = here(); check('跨過午夜，年月日跟著換', h[:4] == (2027, 1, 1, 0), h[:6])
+        check('有時間時「開到幾點」可以用', aw('{"on":true,"until":"12:30"}') == 200 and 40000 < status()['awake_left'] < 46000, status()['awake_left']); aw('{"on":false}')
+        page(); sim('C'); r = watch(18); sim('c'); q = watch(1.5); check('有手機連著熱點：一直顯示熱點資訊', all(hot(f) for t, f in r), sum(not hot(f) for t, f in r)); check('手機離開後換成時鐘', dotted(q[-1][1])); play('沒有 WiFi、有時間')
+        a = status()['time']; t = time.gmtime(a + 8 * 3600 + 1); dt(*t[:3], 5, *t[3:6]); b = status()['time']; check('只差 1 秒不動（免得秒數忽快忽慢）', 0 <= b - a <= 2 and status()['link']['clock_diff'] in (0, 1), (a, b, status()['link']['clock_diff'])); dt(2027, 6, 1, 2, 8, 30, 0); h = here(); check('中途在官方網頁重新對時：跟著改', h[:5] == (2027, 6, 1, 8, 30), h[:6])
+        check('沒有從網路對時就不把時間送回鍵盤', not T(), T()[:2]); n = len(vm.log); st, b = req('GET', '/'); check('設定網頁打得開', st == 200 and '儲存並重新開機' in b.decode()); check('掃描可用、不合格的設定拒絕', req('GET', '/api/scan', own=True)[0] == 200 and req('POST', '/api/wifi', '{"ssid":"a","pass":"short"}', own=True)[0] == 400)
+        check('存 WiFi 設定後重開機', req('POST', '/api/wifi', json.dumps({'ssid': 'My Home', 'pass': 'abc12345xyz'}), own=True)[0] == 200); time.sleep(3)
+        if not vm.wait('ethernet up', 20, n): vm.cut(); vm = Vm(); print('      （模擬器停住，已改用斷電）')
+        time.sleep(1); s = status(); check('重開機後連上，熱點關閉', s.get('setup') is False and s['ip'] == '10.0.2.15', s)
+    else:
+        end = time.time() + 60
+        while time.time() < end and not status()['link']['ntp']: time.sleep(1)
+        check('連著 WiFi：從網路對時，並送給鍵盤', status()['link']['ntp'] == 1 and (time.sleep(11) or T())); now0 = status()['time']; dt(2030, 1, 1, 2, 0, 0, 0); check('網路對過時之後不採用鍵盤時鐘的時間，只回報差多少', abs(status()['time'] - now0) < 5 and status()['link']['clocks'] == 1 and status()['link']['clock_diff'] == 999999, status()['link'])
+        watch(7); sim('N'); r = watch(3); check('斷線、還沒開熱點：時鐘照走', all(dotted(f) for t, f in r) and status()['setup'] is False); icon = lambda f: tuple(f[128 * 0 + x] | f[128 + x] << 8 for x in range(113, 125)); a = icon(r[-1][1]); play('斷線時')
+        sim('H'); watch(.5); check('開著熱點', status()['setup'] is True); page(); f = watch(1)[-1][1]; H = text(f, 4, 32); hot = lambda f: text(f, 4, 32) == H; check('換到時鐘頁顯示熱點資訊', not dotted(f) and all(any(text(f, y, y + 8)) for y in (4, 14, 24))); time.sleep(1.2); hot15('開熱點時換頁：熱點資訊 15 秒後換成時鐘', hot); play('開著熱點時')
+        n = len(T()); time.sleep(11); check('斷線後網路時間仍算數，照常送給鍵盤', len(T()) > n); sim('n'); r = watch(8); s = status(); check('再連上：不顯示熱點資訊，5 秒網頁位址後是時鐘，圖示恢復', s['setup'] is False and not any(hot(f) for t, f in r) and dotted(r[-1][1]) and not dotted(r[5][1]) and icon(r[-1][1]) != a, s)
+    end = time.time() + 60
+    while time.time() < end and not status()['link']['ntp']: time.sleep(1)
+    n = time.time() + 15
+    while time.time() < n and not T(): time.sleep(.5)
+    now0 = status()['time']; dt(2030, 1, 1, 2, 0, 0, 0); check('最後：網路對時成功、送給鍵盤、不再採用鍵盤的時間', status()['link']['ntp'] == 1 and T() and abs(status()['time'] - time.time()) < 5 and abs(status()['time'] - now0) < 5, status()); check('沒有當掉', 'Guru' not in vm.log, vm.log[-300:]); vm.cut()
 
 if PART == 'migrate':                    # 經 USB 換成加大的配置：照 esp_flash.plan() 的順序一段一段寫，中間斷電開機看看；開機程式用實機上的那一份
     BOOT = D + '/wifi-0.1.1/bootloader.bin'; NEW = rd(D + '/big-0.14.0/partition-table.bin'); SECB = rd(SEC + '/secret.bin'); big = img('1.0.5')

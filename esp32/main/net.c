@@ -23,6 +23,9 @@ static volatile int8_t s_mdns = -1;             // nostation.local 有沒有開�
 bool net_connected(void)  { return s_connected; }
 bool net_setup_mode(void) { return s_setup; }
 
+#if CONFIG_NOSTATION_TEST_FIRST_USE && CONFIG_NOSTATION_NET_WIFI
+static bool test_flag(bool set);
+#endif
 static uint32_t now_ms(void) { return esp_timer_get_time() / 1000; }
 int net_online_ms(void)   { return s_connected ? (int)((now_ms() - s_since) & 0x7FFFFFFF) : -1; }
 
@@ -91,7 +94,39 @@ esp_err_t net_set_mdns(bool on)
 static esp_eth_handle_t s_eth;
 static void eth_off(void) { esp_eth_stop(s_eth); }
 
-static void on_ip(void *a, esp_event_base_t b, int32_t id, void *d) { s_since = now_ms(); s_connected = true; ESP_LOGI(TAG, "ethernet up"); }
+static int s_clients;
+int net_setup_clients(void) { return s_clients; }
+
+// 真的 WiFi 與熱點模擬不出來，用單字元假裝：N 斷線、H 開設定熱點、n 連上、C／c 有手機連上／離開熱點。虛擬網路線一直接著，網頁隨時連得到
+void net_sim(char c)
+{
+    if (c == 'N') s_connected = false;
+    else if (c == 'H') s_setup = !s_connected;
+    else if (c == 'n') { s_since = now_ms(); s_setup = false; s_connected = true; s_clients = 0; }
+    else s_clients = c == 'C';
+}
+
+static bool wifi_saved(void)
+{
+    nvs_handle_t h;
+    uint8_t s[32] = {0};
+    size_t n = sizeof(s);
+    if (nvs_open("wifi", NVS_READONLY, &h) != ESP_OK) return false;
+    const bool ok = nvs_get_blob(h, "ssid", s, &n) == ESP_OK && s[0];
+    nvs_close(h);
+    return ok;
+}
+
+static void on_ip(void *a, esp_event_base_t b, int32_t id, void *d)
+{
+    ESP_LOGI(TAG, "ethernet up");
+#if CONFIG_NOSTATION_TEST_FIRST_USE
+    if (!wifi_saved()) { s_setup = true; return; }              // 和真的一樣：沒設定過 WiFi 就開熱點，設定好重開機才連得上
+#else
+    (void)wifi_saved;
+#endif
+    net_sim('n');
+}
 
 esp_err_t net_start(void)
 {
@@ -172,7 +207,20 @@ static void setup_on(void *arg)
     }
 }
 
-static void do_connect(void *arg) { esp_wifi_connect(); }
+int net_setup_clients(void)
+{
+    wifi_sta_list_t l;
+    return s_setup && esp_wifi_ap_get_sta_list(&l) == ESP_OK ? l.num : 0;
+}
+
+// 每次嘗試連線都會換頻道找，熱點會跟著斷一下。有手機連著熱點時改成一分鐘試一次，才能好好設定
+static void do_connect(void *arg)
+{
+    static uint8_t skipped;
+    if (net_setup_clients() && ++skipped < 12) { esp_timer_start_once(s_retry, 5 * 1000000LL); return; }
+    skipped = 0;
+    esp_wifi_connect();
+}
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -221,6 +269,9 @@ esp_err_t net_start(void)
         nvs_close(h);
     }
 
+#if CONFIG_NOSTATION_TEST_FIRST_USE
+    if (!test_flag(false)) have = false;            // 實機看第一次設定用的測試版：假裝沒設定過，不動存著的設定；在網頁存過一次之後就照常連線
+#endif
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     if (have) ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &c));
     ESP_ERROR_CHECK(esp_wifi_start());
@@ -260,10 +311,40 @@ int net_scan_json(char *buf, size_t len)
 
 esp_err_t net_start(void) { return ESP_OK; }
 int       net_rssi(void) { return 0; }
+int       net_setup_clients(void) { return 0; }
 int       net_scan_json(char *buf, size_t len) { return snprintf(buf, len, "[]"); }
 uint8_t   net_tx_power(void) { return 0; }
 esp_err_t net_set_tx_power(uint8_t v) { return ESP_ERR_NOT_SUPPORTED; }
 
+#endif
+
+#if CONFIG_NOSTATION_TEST_FIRST_USE && CONFIG_NOSTATION_NET_WIFI
+bool net_test_snap(char *b, size_t len)
+{
+    nvs_handle_t h;
+    if (nvs_open("test", NVS_READONLY, &h) != ESP_OK) return false;
+    const bool ok = nvs_get_str(h, "snap", b, &len) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+static bool test_flag(bool set)
+{
+    nvs_handle_t h;
+    uint8_t v = set;
+    if (nvs_open("test", NVS_READWRITE, &h) != ESP_OK) return false;
+    if (set) {                                                  // 順便留下沒有網路這段期間的數字，連上之後才看得到
+        static char d[380], s[420];
+        link_debug(d, sizeof(d));
+        snprintf(s, sizeof(s), "{\"frames\":%lu,\"uptime\":%lu,\"link\":%s}", (unsigned long)link_frames(), (unsigned long)(now_ms() / 1000), d);
+        nvs_set_str(h, "snap", s);
+        nvs_set_u8(h, "saved", 1);
+        nvs_commit(h);
+    }
+    else nvs_get_u8(h, "saved", &v);
+    nvs_close(h);
+    return v;
+}
 #endif
 
 // 名稱與密碼以固定長度存放，允許任何字元
@@ -281,5 +362,8 @@ esp_err_t net_save_wifi(const char *ssid, const char *pass)
     if (e == ESP_OK) e = nvs_set_blob(h, "pass", p, sizeof(p));
     if (e == ESP_OK) e = nvs_commit(h);
     nvs_close(h);
+#if CONFIG_NOSTATION_TEST_FIRST_USE && CONFIG_NOSTATION_NET_WIFI
+    if (e == ESP_OK) test_flag(true);
+#endif
     return e;
 }

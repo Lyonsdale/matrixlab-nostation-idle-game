@@ -1,4 +1,4 @@
-"""模擬測試原廠外掛。用法: python tools/test_plugin.py <switch|pages|contrast|status|return|esc|hang|ok|noise|bad|mute|gone|badtime|absent|r-long|r-crash|r-late|r-soft|r-power|r-esc|r-i2c|r-keys|r-remote|r-rgone>"""
+"""模擬測試原廠外掛。用法: python tools/test_plugin.py <switch|pages|contrast|status|clock|clock-bad|clock-web|clock-sleep|clock-ntp|clock-gone|return|esc|hang|ok|noise|bad|mute|gone|badtime|absent|r-long|r-crash|r-late|r-soft|r-power|r-esc|r-i2c|r-keys|r-remote|r-rgone>"""
 import sys; what = sys.argv[1]
 def boot(path, *extra): 
     sys.argv = ['x', path, *extra]; ns = {}
@@ -77,6 +77,41 @@ elif what == 'status':                  # 鍵盤的狀態回報 'S'：開機後�
     b = boot(P, '--usbh', 'feed-gone', '--slice', '20000'); v = b['g']['usbh']
     for f in (0x080238E0, 0x0802395C): b['uc'].hook_add(b['g']['UC_HOOK_CODE'], lambda c, ad, s, _, G=b['g']: (c.reg_write(G['UC_ARM_REG_R0'], 0), c.reg_write(G['UC_ARM_REG_PC'], c.reg_read(G['UC_ARM_REG_LR']))), begin=f, end=f)
     b['run'](22000); check('ESP32 離線又回來（主晶片沒重開機）：再報一次目前狀態，不帶「剛開機」', v.states == [2, 0], v.states); check('離線重連沒有錯誤', not v.err and not b['g']['resets'], (v.err[:3], b['g']['resets']))
+elif what[:5] == 'clock':                   # 時鐘晶片的時間 'D'：有效才送，剛連上與之後每 10 秒；假的晶片取代原廠的 I2C 讀寫函式
+    def dev(mode):
+        a = boot(P.replace('_trial', '') if what == 'clock-bad' else P, '--usbh', 'feed-' + mode, '--slice', '20000'); uc = a['uc']; g = a['g']; rtc = dict(r=[0x56, 0x34, 0x12, 0x31, 4, 0x12, 0x26], err=0, reads=0, writes=0); R = lambda n: uc.reg_read(g['UC_ARM_REG_R%d' % n])
+        def ret(v): uc.reg_write(g['UC_ARM_REG_R0'], v); uc.reg_write(g['UC_ARM_REG_PC'], uc.reg_read(g['UC_ARM_REG_LR']))
+        for f in (0x080238E0, 0x0802395C): uc.hook_add(g['UC_HOOK_CODE'], lambda *_: ret(0), begin=f, end=f)
+        def i2c(c, ad, s, _):
+            n = int.from_bytes(uc.mem_read(uc.reg_read(g['UC_ARM_REG_SP']), 2), 'little')
+            if R(1) & 0xFF != 0xA2 or R(2) & 0xFF != 2: return ret(1)
+            if ad == 0x0802749C:
+                if n != 7: g['bad'].append(('時鐘讀取長度', n))
+                rtc['reads'] += 1
+                if rtc['err']: return ret(1)
+                uc.mem_write(R(3), bytes(rtc['r']))
+            else: rtc['writes'] += 1; rtc['r'] = list(uc.mem_read(R(3), n))
+            ret(0)
+        for f in (0x0802749C, 0x08027470): uc.hook_add(g['UC_HOOK_CODE'], i2c, begin=f, end=f)
+        uc.mem_write(0x20001DE8, (0x20005E00).to_bytes(4, 'little')); return a, g['usbh'], rtc
+    def got(u, t): return [x[1:] for x in u.clocks if x[0] >= t]
+    a, u, rtc = dev({'clock-ntp': 'ok', 'clock-gone': 'gone'}.get(what, 'nontp')); g = a['g']; uc = a['uc']; run = a['run']; now = lambda: g['ticks']; T0 = (2026, 12, 31, 4, 12, 34, 56)
+    if what == 'clock':
+     run(7000)
+     check('剛連上就送一次時鐘的時間，內容正確', [x[1:] for x in u.clocks] == [T0], u.clocks); t = now(); run(21000); d = [b[0] - a_[0] for a_, b in zip(u.clocks, u.clocks[1:])]; check('之後每 10 秒一次', len(d) == 2 and all(9900 <= x <= 10600 for x in d), d); check('沒有網路時間時不寫時鐘晶片', rtc['writes'] == 0, rtc['writes'])
+    if what == 'clock-bad':
+     run(6000)
+     for name, k, v in (('斷過電（秒的最高位元是 1）', 0, 0xD6), ('年份不合理', 6, 0x00), ('月份不合理', 5, 0x13), ('不是十進位的內容', 1, 0x3A), ('小時不合理', 2, 0x24)):
+        old = rtc['r'][k]; rtc['r'][k] = v; n = rtc['reads']; t = now(); run(10400); check('時鐘無效就不送：' + name, not got(u, t) and rtc['reads'] == n + 1, (got(u, t), rtc['reads'] - n)); rtc['r'][k] = old
+    if what == 'clock-web':
+     run(6000); rtc['err'] = 1; t = now(); run(10400); check('晶片沒回應：不送，畫面照常', not got(u, t) and u.when[-1] > now() - 300, (got(u, t), now() - u.when[-1])); rtc['err'] = 0
+     rtc['r'] = [0x05, 0x08, 0xC9, 0xC1, 0, 0x81, 0x27]; t = now(); run(10400); check('中途改了時間：10 秒內送出新的；沒用到的位元不影響，星期日是 7', got(u, t) == [(2027, 1, 1, 7, 9, 8, 5)], got(u, t))
+    if what == 'clock-sleep':
+     run(6000); uc.mem_write(0x20000420, b'\1'); t = now(); run(12000); check('電腦睡眠時不送', not got(u, t), got(u, t)); uc.mem_write(0x20000420, b'\0'); t = now(); run(700); check('醒來馬上送一次', len(got(u, t)) == 1, got(u, t))
+     uc.mem_write(0x2000041C, b'\2'); uc.mem_write(0x2000041E, b'\1'); t = now(); run(10400); check('在原廠頁面時也照樣送', len(got(u, t)) == 1, got(u, t))
+    if what == 'clock-ntp': rtc['r'][0] |= 0x80; run(8000); n = len(u.clocks); run(9000); check("網路時間寫進時鐘晶片後，送回來的就是同一個時間（'T' 與 'D' 格式一致）", rtc['writes'] == 1 and n == 0 and [x[1:] for x in u.clocks] == [(2026, 12, 24, 4, 15, 42, 36)], (rtc, u.clocks))
+    if what == 'clock-gone': run(8500); n = len(u.clocks); run(11000); check('斷線再連上：馬上再送一次', n == 1 and len(u.clocks) >= 2, (n, u.clocks))
+    check('沒有不允許的操作、沒有當掉或重置', not u.err and not g['resets'] and not g['bad'], (u.err[:3], g['resets'], g['bad'][:2]))
 elif what in ('return', 'hang'):
     a = boot(P, '--slice', '1500'); g = a['g']
     if what == 'hang': a['uc'].mem_write({l.split()[2]: int(l.split()[0], 16) for l in open(P[:-4] + '.sym') if len(l.split()) == 3}['page0'] & ~1, b'\xfe\xe7'); 

@@ -204,14 +204,14 @@ static void degree(int x, int y)                                // 度數的小�
 }
 
 // 溫度計或水滴圖示加上數值
-static void climate(int y, const uint8_t icon[5], int v, bool percent)
+static void climate(int x, int y, const uint8_t icon[5], int v, bool percent)
 {
     char b[8];
-    climate_icon(99, y - 1, icon);
+    climate_icon(x, y - 1, icon);
     if (v < 0) snprintf(b, sizeof(b), "--");
-    else snprintf(b, sizeof(b), "%d%s", percent && v >= 100 ? 100 : v % 100, percent ? "%" : "");
-    small(107, y, b);
-    if (v >= 0 && !percent) degree(107 + SMALL_W * (int)strlen(b), y);
+    else snprintf(b, sizeof(b), "%d%s", percent && v >= 100 ? 100 : v % 100, percent && (v < 100 || x < 100) ? "%" : "");      // 熱點頁少 4 點，100 後面放不下 %
+    small(x + 8, y, b);
+    if (v >= 0 && !percent) degree(x + 8 + SMALL_W * (int)strlen(b), y);
 }
 
 // 七段數字，w x h 點、筆畫 2 點粗；可以有 : 與 -。回傳下一個字的位置
@@ -266,27 +266,29 @@ void draw_frame(uint8_t *fb, const draw_info_t *in)
     sea(in->ms, in->day);
     splashes(in);
 
+    if (in->setup) {
+        text(4, 4, in->pass ? SETUP_SSID : "WIFI HOTSPOT:");    // 三列：熱點名稱、密碼、網址。不寫 PASS:
+        text(4, 14, in->pass ? in->pass : SETUP_SSID);
+        text(4, 24, "192.168.4.1");
+        climate(103, 15, thermometer, in->temp, false);         // 不需要網路的資訊不能被熱點資訊蓋住
+        climate(103, 25, drop, in->hum, true);
+        return;
+    }
     if (in->synced) {
         const struct tm *t = &in->tm;
         snprintf(d, sizeof(d), "%02d-%02d %s", (t->tm_mon + 1) % 100, t->tm_mday % 100, wd[t->tm_wday % 7]);
         snprintf(b, sizeof(b), "%02d:%02d:%02d", t->tm_hour % 100, t->tm_min % 100, t->tm_sec % 100);
-        if (!in->usage_n && !in->ip && !in->setup) { wifi_icon(113, 3, in); big_clock(in, d, b); return; }
+        if (!in->usage_n && !in->ip) { wifi_icon(113, 3, in); big_clock(in, d, b); return; }
         small(5, 4, d);
         small(62, 4, b);
-    } else if (in->setup) {
-        snprintf(b, sizeof(b), "PASS: %s", in->pass ? in->pass : "");
-        text(4, 4, in->pass ? SETUP_SSID : "WIFI HOTSPOT:");
-        text(4, 14, in->pass ? b : SETUP_SSID);
-        text(4, 24, "192.168.4.1");
-        return;
     } else {
         small(5, 4, in->connected ? "SYNCING TIME" : "CONNECTING WIFI");
     }
     wifi_icon(113, 3, in);
     for (int x = 4; x < 124; x += 2) px(x, 12);                 // 虛線分隔
     box(95, 15, 1, 15);
-    climate(15, thermometer, in->temp, false);
-    climate(24, drop, in->hum, true);
+    climate(99, 15, thermometer, in->temp, false);
+    climate(99, 24, drop, in->hum, true);
     if (in->ip) {                                               // 畫法以 work/crescent_preview/ippage.py 的 new() 為準；IP 最長 15 個字，到第 79 欄
         small(5, 15, "WEB ADDRESS");
         small(5, 24, in->ip);

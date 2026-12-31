@@ -10,6 +10,8 @@
  *                 'K' 按鍵狀態，6 bytes：3 列各一個 uint16，bit n=第 n 欄按下。有變化才送，剛連上時也送一次
  *                 'S' 鍵盤的狀態 1 byte：bit0＝電腦睡眠中（原廠關了螢幕）、bit1＝外掛開機後第一次回報。有變化才送，剛連上時也送一次
  *                     ESP32 用它讓掛機遊戲從頭開始：電腦睡過、或鍵盤的主晶片重新開機過，回來都是新的一局
+ *                 'D' 時鐘晶片現在的時間 8 bytes，格式同 'T'（年高 年低 月 日 星期 時 分 秒）。剛連上時、之後每 10 秒一次；時鐘斷過電（無效）就不送。
+ *                     ESP32 還沒從網路對時之前用它，所以沒有 WiFi 時也能用官方網頁對時
  * 'K' 只傳按鍵的位置，不傳鍵碼、層或打出來的字。
  *
  * 遙控（ESP32 按鍵，plugin/remote.c）：
@@ -29,6 +31,7 @@ void           remote_packet(const uint8_t *b, uint16_t n);
 bool           remote_reply(uint8_t b[REMOTE_REPLY]);   // 有回覆要送時回傳 true；送成功後呼叫 remote_replied
 void           remote_replied(void);
 void           remote_link_down(void);
+void           link_clock(void);                // 每圈主迴圈呼叫：定時把時鐘晶片的時間送給 ESP32
 void           link_remote(void);               // 每圈主迴圈呼叫：送出 'p'
 void           link_task(void);                 // 每圈主迴圈呼叫
 void           link_keys(void);                 // 每圈主迴圈呼叫：把按鍵變化送給 ESP32

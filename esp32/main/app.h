@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <time.h>
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 // guard.c：網路啟動保護。開 WiFi 前先記一筆，穩定運作後才清掉；
 // 連續 GUARD_MAX 次沒撐到穩定就不再開 WiFi。電壓驟降時重置原因不一定是 brownout，
@@ -17,6 +18,10 @@ esp_err_t guard_set(uint8_t tries);
 esp_err_t net_start(void);
 bool      net_connected(void);          // 已連上使用者的網路並取得 IP
 bool      net_setup_mode(void);         // 正在開設定熱點
+int       net_setup_clients(void);      // 有幾台裝置連著設定熱點
+#if CONFIG_NOSTATION_NET_QEMU
+void      net_sim(char c);              // 只有模擬器：改變網路狀態，見 net.c
+#endif
 void      net_ip(char *buf, size_t len);
 int       net_rssi(void);               // 沒連線時為 0
 int       net_scan_json(char *buf, size_t len);
@@ -45,7 +50,9 @@ esp_err_t link_start(void);
 uint32_t  link_frames(void);            // 已送出的畫面數
 bool      link_game_on(void);           // 掛機打怪畫面正在螢幕上
 bool      link_screen_on(void);         // 螢幕上是 ESP32 畫的兩頁之一（遊戲或時鐘）
-bool      link_time_valid(time_t t);    // 這個時間是不是對時過的
+bool      link_time_valid(time_t t);    // 這個時間是不是對時過的（網路或鍵盤的時鐘都算）
+void      link_ntp_synced(void);        // 從網路對時成功；之後不再採用鍵盤時鐘的時間
+bool      link_ntp(void);
 int       link_debug(char *b, size_t len);
 
 // oledtest.c：螢幕對比的試驗（電腦用 /api/oled 指定對比與測試圖案）

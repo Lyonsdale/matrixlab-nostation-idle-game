@@ -103,6 +103,10 @@ static void confirm_update(void)
 static const volatile uint8_t s_pad[CONFIG_NOSTATION_TEST_PAD_KB * 1024] = {[0 ... CONFIG_NOSTATION_TEST_PAD_KB * 1024 - 2] = 0xA7, 0x5C};
 #endif
 
+#if !CONFIG_NOSTATION_NET_NONE
+static void on_ntp(struct timeval *tv) { link_ntp_synced(); }
+#endif
+
 void app_main(void)
 {
 #if CONFIG_NOSTATION_TEST_PAD_KB
@@ -145,8 +149,8 @@ void app_main(void)
         while (now_ms() < SAFE_RETRY_MS) {
             vTaskDelay(pdMS_TO_TICKS(200));
         }
-        guard_set(GUARD_MAX - 1);       // 只再給一次機會
-        esp_restart();
+        guard_set(GUARD_MAX - 1);       // 只再給一次機會。直接往下開網路，不重開機：遊戲正在跑，不能因為網路的事中斷
+        ESP_LOGW(TAG, "trying the network again");
     }
 
     // 每次開機都先等一段時間，讓主晶片來得及要求進下載模式
@@ -164,13 +168,18 @@ void app_main(void)
     uint32_t online = 0;                // 目前這次連線從何時開始，0=沒連上
     ESP_ERROR_CHECK(net_start());
     ESP_ERROR_CHECK(web_start());
-    const esp_sntp_config_t sc = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_NOSTATION_NTP);
+    esp_sntp_config_t sc = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_NOSTATION_NTP);
+    sc.start   = false;                 // 連上網路才開始問；沒連上就先問的話，重試間隔會越來越長，連上後要多等
+    sc.sync_cb = on_ntp;
     ESP_ERROR_CHECK(esp_netif_sntp_init(&sc));
 
     for (uint32_t n = 0;; n++) {
         const uint32_t el = now_ms() - t0;
         if (!net_connected()) online = 0;
-        else if (!online) online = now_ms() | 1;
+        else if (!online) {
+            online = now_ms() | 1;
+            if (!link_ntp()) esp_netif_sntp_start();       // 已經啟動過的話會重新開始，馬上再問
+        }
         if (!stable && (el > STABLE_MS || (online && (int32_t)(now_ms() - online) > ONLINE_MS))) {
             stable = true;
             guard_set(0);

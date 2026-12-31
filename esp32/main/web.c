@@ -95,7 +95,7 @@ static esp_err_t h_index(httpd_req_t *r)
 static esp_err_t h_status(httpd_req_t *r)
 {
     const esp_app_desc_t *d = esp_app_get_description();
-    char ip[16], b[1120], dbg[316];
+    char ip[16], b[1220], dbg[380];
     net_ip(ip, sizeof(ip));
     link_debug(dbg, sizeof(dbg));
     snprintf(b, sizeof(b),
@@ -115,6 +115,16 @@ static esp_err_t h_status(httpd_req_t *r)
     httpd_resp_set_type(r, "application/json");
     return httpd_resp_sendstr(r, b);
 }
+
+#if CONFIG_NOSTATION_TEST_FIRST_USE && CONFIG_NOSTATION_NET_WIFI
+bool net_test_snap(char *b, size_t len);
+static esp_err_t h_snap(httpd_req_t *r)                         // 只有測試版：上次沒有網路時的數字
+{
+    static char b[420];
+    httpd_resp_set_type(r, "application/json");
+    return httpd_resp_sendstr(r, net_test_snap(b, sizeof(b)) ? b : "{}");
+}
+#endif
 
 static esp_err_t h_scan(httpd_req_t *r)
 {
@@ -339,6 +349,9 @@ esp_err_t web_start(void)
         {"/api/ota", HTTP_POST, h_ota, NULL},
 #endif
         {"/api/usage", HTTP_POST, h_usage_post, NULL}, {"/api/usage", HTTP_GET, h_usage_get, NULL}, {"/api/awake", HTTP_POST, h_awake, NULL},
+#if CONFIG_NOSTATION_TEST_FIRST_USE && CONFIG_NOSTATION_NET_WIFI
+        {"/api/test-snap", HTTP_GET, h_snap, NULL},
+#endif
         {"/api/oled", HTTP_POST, h_oled, NULL},   {"/api/mdns", HTTP_POST, h_mdns, NULL},
     };
     for (size_t i = 0; i < sizeof(u) / sizeof(u[0]); i++) ESP_ERROR_CHECK(httpd_register_uri_handler(s_srv, &u[i]));

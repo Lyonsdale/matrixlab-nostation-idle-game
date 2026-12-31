@@ -45,6 +45,13 @@ menu "NOSTATION"
     config NOSTATION_TEST_CRASH
         bool "Test only: crash at boot"
         default n
+    config NOSTATION_TEST_FIRST_USE
+        bool "Test only: behave like a new device until WiFi is saved from the web page"
+        default n
+        help
+            Hardware: ignores the stored WiFi settings (without erasing them) until
+            new ones are saved. QEMU: stays offline with the setup hotspot on until
+            WiFi settings exist.
     config NOSTATION_TEST_PAD_KB
         int "Test only: make the image this many KB bigger (checks that large images boot)"
         default 0

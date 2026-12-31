@@ -1,7 +1,9 @@
 /**
  * 與鍵盤主晶片的通訊，走內建 USB 序列埠。封包格式見 plugin/link.h：
  *   A5 5A 類型 長度(2) 內容 CRC16(2)
- * 鍵盤送 'R'（溫度、濕度、頁碼）才回一張畫面，所以不會塞車。頁碼 0 畫掛機打怪、其他畫時鐘。時間每 10 秒送一次，由鍵盤決定要不要寫入時鐘晶片。
+ * 鍵盤送 'R'（溫度、濕度、頁碼）才回一張畫面，所以不會塞車。頁碼 0 畫掛機打怪、其他畫時鐘。
+ * 時間有兩個來源，網路優先：從網路對時之後，每 10 秒用 'T' 送給鍵盤，由鍵盤決定要不要寫入時鐘晶片；在那之前用鍵盤送來的 'D'（時鐘晶片的時間，可用官方網頁設定），
+ * 而且不送 'T'，免得把時間又寫回去，蓋掉使用者剛設定的。
  * 訊息文字與封包共用同一條線，用互斥鎖避免文字插進封包中間。
  */
 #include <stdarg.h>
@@ -12,6 +14,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_random.h"
+#include "esp_sntp.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -44,10 +47,14 @@ static const char *TAG = "link";
 static SemaphoreHandle_t s_lock;
 static uint32_t s_frames;
 static int s_temp = -1, s_hum = -1;
+static volatile bool s_ntp;                 // 從網路對過時
+static uint32_t s_clocks;                   // 收到幾次鍵盤時鐘的有效時間（診斷用）
+static int s_clock_diff;                    // 最近一次比我們的時間快幾秒
 static uint8_t s_page;                      // 鍵盤現在顯示哪一頁（'R' 的第 3 個 byte）：0=自訂圖頁，畫掛機打怪；1=時間頁，畫時鐘。舊外掛不送頁碼，當作 0
 static int64_t s_game_at = -1000000, s_drawn_at = -1000000;     // 上次畫遊戲畫面、上次畫任何一頁的時間
 static int64_t s_clock_at = -10000000;      // 上次換到時鐘頁的時間
 #define IP_SHOW_MS 5000                     // 剛連上 WiFi、以及每次換到時鐘頁，在時鐘頁顯示網頁位址多久
+#define HOTSPOT_MS 15000                    // 沒連上 WiFi 但有時間時，每次換到時鐘頁先顯示設定熱點的資訊多久；有手機連著熱點就一直顯示
 #define PAGE_GAP_US 1000000                 // 停這麼久沒要畫面，再來要就當作從原廠的其他頁換回來
 #define GAME_RSSI_STRONG (-67)              // 遊戲畫面的 WiFi 圖示：訊號比這個強（dBm）畫兩道弧，否則一道
 
@@ -66,8 +73,8 @@ static bool    s_can_contrast;              // 鍵盤的外掛收不收 'B'（'R
 static uint8_t s_kb_contrast = OLED_CONTRAST_STOCK;     // 鍵盤回報螢幕目前的對比
 int link_debug(char *b, size_t len)
 {
-    int p = snprintf(b, len, "{\"req\":%lu,\"bad\":%lu,\"rssi_us\":%lu,\"draw_us\":%lu,\"send_us\":%lu,\"gap_us\":%lu,\"lit\":%lu,\"games\":%lu,\"offs\":%lu,\"sleeps\":%lu,\"boots\":%lu,\"timer\":%d,\"hold\":%d,\"body\":[", (unsigned long)s_dbg.req, (unsigned long)s_dbg.bad,
-                     (unsigned long)s_dbg.rssi_us, (unsigned long)s_dbg.draw_us, (unsigned long)s_dbg.send_us, (unsigned long)s_dbg.gap_us, (unsigned long)s_dbg.lit, (unsigned long)s_games, (unsigned long)s_offs, (unsigned long)s_sleeps, (unsigned long)s_boots, game_timer(), game_held());
+    int p = snprintf(b, len, "{\"req\":%lu,\"bad\":%lu,\"rssi_us\":%lu,\"draw_us\":%lu,\"send_us\":%lu,\"gap_us\":%lu,\"lit\":%lu,\"games\":%lu,\"offs\":%lu,\"sleeps\":%lu,\"boots\":%lu,\"timer\":%d,\"hold\":%d,\"ntp\":%d,\"clocks\":%lu,\"clock_diff\":%d,\"body\":[", (unsigned long)s_dbg.req, (unsigned long)s_dbg.bad,
+                     (unsigned long)s_dbg.rssi_us, (unsigned long)s_dbg.draw_us, (unsigned long)s_dbg.send_us, (unsigned long)s_dbg.gap_us, (unsigned long)s_dbg.lit, (unsigned long)s_games, (unsigned long)s_offs, (unsigned long)s_sleeps, (unsigned long)s_boots, game_timer(), game_held(), s_ntp, (unsigned long)s_clocks, s_clock_diff);
     for (int i = 0; i < s_dbg.n; i++) p += snprintf(b + p, len - p, "%s%u", i ? "," : "", s_dbg.body[i]);
     s_dbg.rssi_us = s_dbg.draw_us = s_dbg.send_us = 0;
     return p + snprintf(b + p, len - p, "]}");
@@ -106,13 +113,32 @@ static void send_packet(char type, const void *body, uint16_t n)
     xSemaphoreGive(s_lock);
 }
 
+void link_ntp_synced(void) { s_ntp = true; }
+bool link_ntp(void) { return s_ntp; }
+
+// 鍵盤時鐘晶片的時間：年 月 日 星期 時 分 秒。只有秒的精度，所以差不到 2 秒就不動，免得秒數忽快忽慢
+static void clock_packet(const uint8_t *b)
+{
+    struct tm t = {.tm_year = (b[0] << 8 | b[1]) - 1900, .tm_mon = b[2] - 1, .tm_mday = b[3], .tm_hour = b[5], .tm_min = b[6], .tm_sec = b[7], .tm_isdst = -1};
+    if (t.tm_year < 124 || t.tm_year > 199 || b[2] < 1 || b[2] > 12 || b[3] < 1 || b[3] > 31 || b[5] > 23 || b[6] > 59 || b[7] > 59) return;
+    const time_t v = mktime(&t), now = time(NULL);
+    if (v < 0) return;
+    const int64_t d = (int64_t)v - now;
+    s_clocks++;
+    s_clock_diff = d > 999999 ? 999999 : d < -999999 ? -999999 : (int)d;
+    if (s_ntp || (d < 2 && d > -2)) return;
+    const struct timeval tv = {.tv_sec = v};
+    settimeofday(&tv, NULL);
+    if (s_ntp) esp_sntp_restart();                              // 剛好同時從網路對到時：剛才蓋掉了，再問一次
+}
+
 bool link_time_valid(time_t t) { return t > 1700000000; }
 
 static void send_time(void)
 {
     struct tm t;
     const time_t now = time(NULL);
-    if (!link_time_valid(now)) return;
+    if (!s_ntp || !link_time_valid(now)) return;
     localtime_r(&now, &t);
     const uint16_t y = t.tm_year + 1900;
     const uint8_t b[8] = {y >> 8, y, t.tm_mon + 1, t.tm_mday, t.tm_wday ? t.tm_wday : 7, t.tm_hour, t.tm_min, t.tm_sec};
@@ -123,7 +149,7 @@ static void send_frame(void)
 {
     static uint8_t fb[1024];
     const int64_t t0 = esp_timer_get_time();
-    draw_info_t in = {.ms = esp_timer_get_time() / 1000, .connected = net_connected(), .setup = net_setup_mode(), .rssi = net_rssi(),
+    draw_info_t in = {.ms = esp_timer_get_time() / 1000, .connected = net_connected(), .rssi = net_rssi(),
                       .temp = s_temp, .hum = s_hum, .day = awake_day()};
     usage_t u;
     usage_get(&u);
@@ -132,21 +158,22 @@ static void send_frame(void)
     char ip[16];
     const int online = net_online_ms();
     if (online >= 0 && (online < IP_SHOW_MS || t0 - s_clock_at < IP_SHOW_MS * 1000)) { net_ip(ip, sizeof(ip)); in.ip = ip; }
+    const time_t now = time(NULL);
+    in.synced = link_time_valid(now);
+    localtime_r(&now, &in.tm);
+    in.setup = s_page && net_setup_mode() && !in.connected && (!in.synced || t0 - s_clock_at < HOTSPOT_MS * 1000 || net_setup_clients() > 0);
 #if CONFIG_NOSTATION_SOLO
     static char pass[16];                                       // 每台不同的熱點密碼：開著熱點時顯示在螢幕上
     if (in.setup && (pass[0] || hotspot_password(pass, sizeof(pass)))) in.pass = pass;
 #endif
     keys_splashes(in.splash_col, in.splash_age);
-    const time_t now = time(NULL);
-    in.synced = link_time_valid(now);
-    localtime_r(&now, &in.tm);
     const int64_t t1 = esp_timer_get_time();
     if (oled_pattern(fb)) {}                                    // 螢幕對比的試驗：電腦要求時改畫測試圖案
-    else if (s_page == 0 && !in.setup) {                        // WiFi 圖示：沒連上、弱、強；分界 -67 dBm 是設計端暫定的，使用者沒指定
+    else if (s_page == 0) {                                     // 有沒有連上 WiFi 都照常玩。WiFi 圖示：沒連上、弱、強；分界 -67 dBm 是設計端暫定的，使用者沒指定
         if (s_game_new) { game_init(esp_random()); s_game_new = false; s_games++; }      // 新的一局，怪物順序每次不同
         game_frame(fb, t1 / 1e6, &in.tm, in.synced, !in.connected ? 0 : in.rssi > GAME_RSSI_STRONG ? 2 : 1, awake_on()); s_game_at = t1;
     }
-    else draw_frame(fb, &in);                                   // 開設定熱點時一律用時鐘畫面，上面有熱點名稱與網址
+    else draw_frame(fb, &in);
     const int64_t t2 = esp_timer_get_time();
     s_drawn_at = t1;
     s_dbg.lit = oled_lit(fb);
@@ -171,6 +198,7 @@ static void on_packet(char type, const uint8_t *b, size_t n)
         return;
     }
     if (type == 'p') { awake_reply(b, n); return; }
+    if (type == 'D' && n == 8) { clock_packet(b); return; }
     if (type == 'S' && n == 1) {                                // 鍵盤的狀態：bit0 電腦睡眠中、bit1 外掛開機後第一次回報
         s_has_state = true;                                     // 電腦睡過、或主晶片重新開機過，回來都是新的一局
         if (b[0] & 1) { s_sleeps++; s_game_new = true; }
@@ -207,6 +235,7 @@ static void link_loop(void *arg)
         for (int i = 0; i < n; i++) {
 #if CONFIG_NOSTATION_NET_QEMU
             if (got == 0 && (buf[i] == 'O' || buf[i] == 'o')) { s_sim_off = buf[i] == 'O'; continue; }
+            if (got == 0 && strchr("NnHCc", buf[i])) { net_sim(buf[i]); continue; }
 #endif
             if (got == 0 && buf[i] == 'W') {                    // 單字元指令：解除網路停用並重開機
                 guard_set(0);

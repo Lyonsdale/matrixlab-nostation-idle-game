@@ -14,6 +14,8 @@
 #define stock_oled_cb    ((uint8_t (*)(void *, uint8_t, uint8_t, void *))STOCK_OLED_CB)   // 訊息 14＝設定對比（送 81 xx）；原廠自己從不呼叫
 #define STOCK_CONTRAST   0xCF                                  // 原廠初始化設定的對比；沒人指定時用這個值。外掛本身不設上限，上限由 ESP32 把關
 #define stock_protocol   ((void (*)(uint8_t *, uint8_t))0x08023F85)   // 處理一個 FD 開頭的電腦指令
+#define STOCK_I2C        (*(void *const *)0x20001DE8)           // 時鐘晶片所在的 I2C（原廠初始化後才有值）
+#define stock_i2c_read   ((uint32_t (*)(void *, uint8_t, uint8_t, uint8_t *, uint16_t, uint32_t))0x0802749D)     // (I2C, 8 位元位址, 暫存器, 內容, 長度, 逾時 ms)，0＝成功
 #define STOCK_FB         ((uint8_t *)0x20004D50)                // 128x64，每 byte 為直向 8 點，最低位在上
 // 畫面範圍與原廠相同（128x56）；實機看得到第 0–56 行
 #define VIEW_TOP         0

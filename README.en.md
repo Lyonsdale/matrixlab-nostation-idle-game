@@ -10,7 +10,7 @@ Turns the small screen on the Matrix Lab NOSTATION (a 30-key macropad) into a pi
 > **This firmware runs successfully on the author's own NOSTATION, but there is no guarantee that it will work on every unit.**
 > It has been tried on that one keyboard only. Other hardware batches or stock firmware versions may differ. Flashing firmware carries risk, so decide for yourself. Before you start, read [how to recover](docs/manual.en.md#8-troubleshooting) and have the stock firmware ready.
 >
-> Checking things with an AI assistant can lower the risk: have it read [AGENTS.md](AGENTS.md) first, then let it verify your files and your keyboard. [Here is a prompt you can paste](docs/quickstart.en.md#have-an-ai-check-before-you-flash).
+> Checking things with an AI assistant can lower the risk: have it read [AGENTS.md](AGENTS.md) first, then let it verify your files and your keyboard. [Here is a prompt you can paste](docs/manual.en.md#9-appendix-have-an-ai-check-before-you-flash).
 
 The NOSTATION has an ESP32-C3 on board that ships empty. This project puts it to work: it draws the screen at 30 frames per second and handles WiFi, time sync and the info display. The stock firmware stays, so typing, lighting and the official keymap page keep working.
 
@@ -22,6 +22,28 @@ The NOSTATION has an ESP32-C3 on board that ships empty. This project puts it to
 - **Keep awake**: stops the computer from turning its screen off. Toggle it with a key, or set a duration or an end time on the web page.
 - **Settings page**: set up WiFi from your phone, no app needed.
 - **Not tied to a device**: no signature and no shared password. The same file works on any NOSTATION.
+
+## Do I need WiFi?
+**No.** WiFi only adds a few extras. Everything else works without it.
+
+| Works without WiFi | Needs WiFi |
+|---|---|
+| Stock features such as typing, lighting and remapping | Automatic time sync |
+| Idle game, skills, timer | The settings page on your phone or computer |
+| The keep-awake key | Setting a keep-awake duration from the web page or with a command |
+| Temperature and humidity | Your own numbers on the clock page |
+| Clock (set the time on the official keymap page, again after each power loss) | |
+
+## Keys
+![Game keys: skills on the bottom row, timer in the second column from the right, keep awake second from the left on the top row](docs/images/keys.en.png)
+
+| Set where | What |
+|---|---|
+| **Fixed in the firmware, cannot be moved** | The seven skills, the three timer keys, keep awake |
+| **Official keymap page** | What each key types; where the page, `ESP BOOT`, `BOOT`, layer and macro keys go; lighting, time sync |
+| **The keyboard's own settings page** (needs WiFi) | WiFi, `nostation.local` on/off, how long keep awake stays on, your own numbers on the clock page |
+
+The fixed keys go by **position**, no matter what you mapped to them on the keymap page, so the computer still receives whatever they normally type. We suggest setting them to empty keys. The game works all the same.
 
 ## Skills
 | Skill (tap) | Ultimate (press twice) |
@@ -56,7 +78,18 @@ Mostly, yes. The screen has five pages and only the first two are replaced:
 | `Screen DISK` | Works as before |
 | Custom image page (page 1) | **Not available**: replaced by the idle game. Images you upload are not shown |
 | Stock "Time" page (page 2) | **Replaced** by the new clock page. Two stock pages show the time and **only this one is replaced**. The other one, "Overview" (page 5), is untouched and still shows the stock time |
-| Firmware update on the official web page | **Do not use it**: it may erase the running firmware |
+
+### Does the official keymap page still work?
+Yes. Open https://config.matrix-lab.com/ as usual:
+
+| On that page | Works? |
+|---|---|
+| Remapping, placing the `ESP BOOT` key | Yes |
+| Lighting settings | Yes |
+| Time sync | Yes |
+| Saving and loading keymaps | Yes |
+| Uploading a custom image | It uploads, but the screen does not show it |
+| Firmware import/update (「导入／更新」) | **Better not**: there is currently no update file for the NOSTATION. Always update by dragging a file onto `BOOT`. If the keyboard stops responding after pressing it, enter `BOOT` and flash it again |
 
 To get everything back, flash the stock firmware again. The [user manual](docs/manual.en.md#what-was-changed-in-the-main-chip-firmware) lists what was changed in the main chip firmware.
 
@@ -65,7 +98,7 @@ Apart from the quick start and the user manual, the documents are in Traditional
 
 | | |
 |---|---|
-| **[Quick start](docs/quickstart.en.md)** | Drag two files and set up WiFi on your phone, about 5 minutes. Get the files from the [release page](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest) |
+| **[Quick start](docs/quickstart.en.md)** | Drag two files, about 5 minutes. Get the files from the [release page](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest) |
 | [User manual](docs/manual.en.md) | Every step in detail, keys, settings, troubleshooting |
 | [AGENTS.md](AGENTS.md) | For AI assistants. If you want to modify or build it yourself, have your AI read this first |
 | [Build from source](docs/build.md) | From source code to the keyboard, step by step |

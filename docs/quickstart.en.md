@@ -2,33 +2,19 @@
 
 # Quick start
 
-Drag two files and set up WiFi on your phone. It takes about 5 minutes and needs no tools. For details and troubleshooting, see the [user manual](manual.en.md).
+Drag two files and you are done. It takes about 5 minutes and needs no tools. You can set up WiFi later, or not at all. For details and troubleshooting, see the [user manual](manual.en.md).
 
 ## What you need
 - The keyboard plugged directly into the computer. Do not unplug it (except in step 2) or switch a USB switch along the way.
 - Two files from the [release page](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest):
   - **Main chip file**: `nostation-main-….uf2`
   - **ESP32 file**: `nostation-esp32-….uf2`
-- A phone and a 2.4 GHz WiFi network.
+- If you want WiFi: a phone and a 2.4 GHz WiFi network.
 - We suggest downloading the stock firmware `nostation_20251117.uf2` from the [official manual](https://matrixlab.notion.site/nostation-manual) first, in case you want to go back.
 
 > This firmware runs successfully on the author's own keyboard, but **there is no guarantee that it will work on every unit**. Flash at your own risk.
 >
 > For the NOSTATION only. Never drag `.uf2` files from unknown sources: a wrong file can leave the keyboard beyond recovery.
-
-## Have an AI check before you flash
-An AI assistant that can run commands on your computer (Claude Code, for example) can check things first and lower the risk of flashing the wrong file. Paste this:
-
-```text
-I want to flash this project's firmware to my Matrix Lab NOSTATION keyboard.
-Read the project's AGENTS.md, docs/quickstart.en.md and docs/recovery.md first. Then only check things. Do not flash and do not write anything:
-1. Check the two .uf2 files I downloaded: the SHA-256 matches the release page; in the main chip file, every write address is at or above 0x08020000 and the family ID is 0x57755A57; in the ESP32 file, the family ID is 0xD42BA06C.
-2. Confirm that the connected keyboard is a NOSTATION (USB 4D58:5748), and list any other Matrix keyboards so I do not mix them up.
-3. Confirm that I have backed up my keymap and lighting, and that I have the stock firmware nostation_20251117.uf2.
-4. Tell me what does not match and how to recover if something breaks. If anything is uncertain, ask me to stop.
-```
-
-An AI can be wrong too. Checking lowers the risk but does not guarantee success. When it is time to flash, do it yourself.
 
 ## 1. Save your keymap and lighting
 Open https://config.matrix-lab.com/ , choose "File" → "Save current layout..." to save your keymap, take photos of the lighting settings, then close the page.
@@ -43,6 +29,8 @@ Open https://config.matrix-lab.com/ , choose "File" → "Save current layout..."
 About 12 seconds later the screen shows `ESP32 NOT RUNNING`. That is normal, because the ESP32 comes next.
 
 ## 3. Flash the ESP32
+**You do not need to place any key first, and do not restore your keymap yet.** The freshly flashed main chip uses the default keymap, which already includes `ESP BOOT`. If you restore your old keymap first, that key is gone.
+
 1. **Hold the bottom-right key and press the middle key on the left edge**, then release both.
 2. An `ESP BOOT` drive appears on the computer. Wait until the screen shows `DRAG THE ESP32 .UF2`, then drag the **ESP32 file** onto it.
 3. The screen counts up to 100% in about 1 minute. When it shows `DONE, RESTARTING` you are finished, and the keyboard restarts by itself.
@@ -51,12 +39,18 @@ About 12 seconds later the screen shows `ESP32 NOT RUNNING`. That is normal, bec
 
 If it fails, just repeat this step.
 
-## 4. Set up WiFi
-1. The keyboard screen shows the hotspot name `Matrix Nostation` and its password. Join it with your phone.
-2. Open `http://192.168.4.1` in the phone's browser.
-3. Press 「搜尋」 (Search), pick your home WiFi, enter its password and press 「儲存並重新開機」 (Save and restart).
+## 4. Set up WiFi (optional)
+The game and the timer work without WiFi, so you can go straight to step 5. With WiFi you also get automatic time sync, the settings page and your own numbers on the clock page.
 
-When the clock page shows the correct time, you are connected.
+1. Switch the keyboard screen to the clock page (page key, top right). It shows three lines: the hotspot name `Matrix Nostation`, the **password** (different on every keyboard, the one in the picture is an example) and the address.
+
+   ![The clock page showing the hotspot name, password and address](images/hotspot.png)
+
+2. Join `Matrix Nostation` in your phone's WiFi settings. If the phone says there is no internet, choose to **stay connected**.
+3. **While the phone is still on `Matrix Nostation`**, open `http://192.168.4.1` in its browser. This address belongs to the keyboard's hotspot. It does not open over your home WiFi or mobile data.
+4. Press 「搜尋」 (Search), pick your home WiFi, enter its password and press 「儲存並重新開機」 (Save and restart).
+
+When the hotspot disappears and the clock page shows the correct time, you are connected. Put your phone back on your home WiFi. From now on, open the settings page at `http://nostation.local`.
 
 ## 5. Restore your keymap
 1. Go back to https://config.matrix-lab.com/ , choose "File" → "Load saved layout..." and load the file from step 1. Then set the lighting again from your photos.
@@ -67,6 +61,8 @@ When the clock page shows the correct time, you are connected.
 Click layer `1` → click the key position you want → open the "User/自定义按键" tab → click `ESP BOOT`. It takes effect at once, there is nothing to save.
 
 ## Done, try it out
+![Game keys: skills on the bottom row, timer in the second column from the right, keep awake second from the left on the top row](images/keys.en.png)
+
 | What | Where |
 |---|---|
 | Switch screen pages | The page key (top right by default) |

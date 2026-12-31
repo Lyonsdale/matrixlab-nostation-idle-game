@@ -6,7 +6,7 @@
 
 This firmware turns the small screen of the Matrix Lab NOSTATION into a pixel animation that fights monsters on its own. It also adds a timer, a clock and a keep-awake function. Typing, lighting and the official keymap page work as before.
 
-To install it you drag files, press keys and set up WiFi on your phone. No programming needed.
+To install it you drag files and press keys. No programming needed, and WiFi is optional.
 
 A release has two files. Go by the names on the download page:
 
@@ -41,7 +41,7 @@ The top row shows the five stock pages, the bottom row shows them after flashing
 | `Screen DISK` | Works as before |
 | Custom image page (page 1) | **Not available**: replaced by the idle game. Images uploaded on the web page are not shown, but the image file is still there |
 | Stock "Time" page (page 2) | **Replaced** by the new clock page. Two stock pages show the time and **only this one is replaced**. The other one, "Overview" (page 5), is untouched and still shows the stock time |
-| Firmware update on the official web page | **Do not use it**: it may erase the running firmware |
+| Firmware import/update buttons (「导入／更新」) on the official keymap page | **Better not to press them**: they update the main chip through the web page, and there is currently no update file for the NOSTATION. Always update by dragging a file onto `BOOT`. If the keyboard stops responding after pressing them, enter `BOOT` and flash it again. Remapping, lighting and time sync on the same page are safe to use |
 
 What works differently:
 - Once WiFi is set up, the time is corrected automatically. You no longer need to sync it on the web page.
@@ -62,9 +62,9 @@ The main chip file is **stock firmware version `20251117` with a plugin attached
 | One more drive, `ESP BOOT` | Takes the file you drag in and writes it to the ESP32 |
 | A few extra checks at startup | Holding `ESC` enters `BOOT`, and a stuck sensor is released automatically |
 | Recovers from crashes | Restarts by itself after about 30 seconds. After 3 crashes in a row the plugin turns itself off and the keyboard works like stock |
-| Corrects the time automatically | Once the ESP32 has synced, it sets the keyboard's clock |
+| Keeps the time in sync | With WiFi, the ESP32 gets the time from the network and sets the keyboard's clock. Without WiFi, the keyboard's clock is sent to the ESP32 to be shown |
 
-The stock code is about 177 KB, and less than 2 KB of it was changed. Almost all of that is the key list used by the keymap page. In the program itself only 38 bytes were changed, to route a few places to the plugin. The plugin is about 15 KB and sits in the empty space after the stock code.
+The stock code is about 177 KB, and less than 2 KB of it was changed. Almost all of that is the key list used by the keymap page. In the program itself only 36 bytes were changed, to route a few places to the plugin. The plugin is about 15 KB and sits in the empty space after the stock code.
 
 **About privacy:**
 - The ESP32 only learns which key position was pressed, **not what you type**. It does not record which keys, only counts how many presses there were.
@@ -123,6 +123,8 @@ The computer may complain that the device was not ejected properly. That is norm
 
 ### Step 2: flash the ESP32
 
+The freshly flashed main chip uses the default keymap, which already includes the `ESP BOOT` key, so you do not need to place it. **Do not restore your keymap yet**, or the key will be gone.
+
 1. Hold down the **bottom-right** key (`MO(1)`).
 2. While holding it, press the **middle key on the left edge** (`ESP BOOT`, right below `ESC`). Release both keys.
    - In the small picture on the screen, the dotted key is the one to hold and the filled key is the one to press.
@@ -137,9 +139,9 @@ To leave without flashing (before you drag a file): press `ESP BOOT` again (hold
 
 If it fails or the connection drops, just repeat step 2.
 
-### Step 3: set up WiFi
+### Step 3: set up WiFi (optional)
 
-Follow the next section.
+Follow the next section if you want WiFi, or skip it.
 
 ### Step 4: ⚠ restore your keymap and lighting
 
@@ -153,17 +155,34 @@ Follow the next section.
 
 ---
 
-## 3. Set up WiFi
+## 3. Set up WiFi (optional)
+
+**You can use the keyboard without WiFi.** WiFi only adds a few extras:
+
+| Works without WiFi | Needs WiFi |
+|---|---|
+| Stock features such as typing, lighting and remapping | Automatic time sync |
+| Idle game, skills, timer | The settings page on your phone or computer |
+| The keep-awake key | Setting a keep-awake duration from the web page or with a command |
+| Temperature and humidity | Your own numbers on the clock page |
+| Clock (set the time on the official keymap page, again after each power loss) | |
+
+If you do not want it, go on to section 4. Without WiFi, switching to the clock page first shows the hotspot name and password for 15 seconds, then the clock. If the time has never been set, the hotspot information stays.
 
 Only **2.4 GHz** WiFi is supported.
 
-1. Look at the keyboard screen (on the game page or the clock page). ⚠ It shows three lines:
-   - `Matrix Nostation` (the hotspot name)
-   - `PASS:` followed by the password. It is different on every keyboard and uses only lowercase letters and digits, never `0`, `o`, `1`, `l` or `i`.
-   - `192.168.4.1`
-2. ⚠ On your phone, join the WiFi network `Matrix Nostation` with the password on the screen.
+1. Switch the keyboard screen to the clock page. It shows three lines:
+   - Line 1 is the hotspot name: `Matrix Nostation`
+   - **Line 2 is the password**, 10 characters. It is different on every keyboard and uses only lowercase letters and digits, never `0`, `o`, `1`, `l` or `i`.
+   - Line 3 is the address you will open next: `192.168.4.1`
+
+   ![The clock page showing the hotspot name, password and address](images/hotspot.png)
+
+   The password `abcdefgh23` in the picture is an example. Temperature and humidity are on the right.
+
+2. On your phone, join the WiFi network `Matrix Nostation` with the password on the screen.
    - If the phone says there is no internet, choose to stay connected.
-3. Open `http://192.168.4.1` in the phone's browser.
+3. While the phone is still on `Matrix Nostation`, open `http://192.168.4.1` in its browser. This address belongs to the hotspot and does not open over your home WiFi or mobile data.
 4. Press 「搜尋」 (Search).
 5. Pick your home WiFi from the menu.
 6. Enter the password of **your home WiFi**.
@@ -174,8 +193,8 @@ When it works, the hotspot disappears and the clock page shows the correct time.
 The clock page first shows `WEB ADDRESS` and the keyboard's IP address for 5 seconds. You need it to open the web page.
 
 - The WiFi password is stored only in the keyboard.
-- The time zone is fixed to Taiwan time (UTC+8). The time is synced automatically.
-- If it cannot connect for about 60 seconds, the hotspot opens again.
+- Automatic time sync always uses Taiwan time (UTC+8).
+- If it cannot connect for about 60 seconds, the hotspot opens again. The game is not affected.
 
 ---
 
@@ -187,6 +206,8 @@ Press the page key (`SCR_MOD`, top right by default). There are five pages: **ga
 ![The five screen pages: stock on top, after flashing below](images/pages.en.gif)
 
 ### Key positions
+![Game keys: skills on the bottom row, timer in the second column from the right, keep awake second from the left on the top row](images/keys.en.png)
+
 The table runs left to right like the keyboard. The light grid sits between columns 5 and 6.
 
 | | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
@@ -194,6 +215,12 @@ The table runs left to right like the keyboard. The light grid sits between colu
 | **Top** | ESC | Keep awake | | | | | | | Timer ＋ | Page |
 | **Middle** | (with `MO(1)`: `ESP BOOT`) | | | | | | | | Timer main | |
 | **Bottom** | | Ice Spikes | Fireball | Lightning | Crescent Wave | Greatsword | Trapdoor | Light Bow | Timer － | `MO(1)` |
+
+| Set where | What |
+|---|---|
+| **Fixed in the firmware, cannot be moved** | The seven skills, the three timer keys, keep awake |
+| **Official keymap page** | What each key types; where the page, `ESP BOOT`, `BOOT`, layer and macro keys go; lighting, time sync |
+| **The keyboard's own settings page** (needs WiFi) | WiFi, `nostation.local` on/off, how long keep awake stays on, your own numbers on the clock page |
 
 Skills, timer and keep awake go by **position**, no matter what you mapped to those keys. The page key, `MO(1)` and `ESP BOOT` follow your keymap.
 
@@ -399,7 +426,7 @@ The release notes say which files to update. If both, do the main chip first, th
 
 Your WiFi settings are kept. A bad version does not roll back by itself. Drag the old file the same way to go back.
 
-**Do not use the firmware import/update function (「导入／更新」) on the official web page.** It may erase the current firmware.
+Use `BOOT` and drag files, both for updating and for going back to stock. The firmware import/update function (「导入／更新」) on the official web page is not recommended.
 
 ### Going back to the stock firmware
 1. ⚠ Save your keymap and note down the lighting (see section 1).
@@ -428,10 +455,27 @@ Afterwards:
 | ⚠ `THAT GOES TO BOOT` | That was the main chip file. Use the ESP32 file |
 | ⚠ `DRAG IT AGAIN` | Drag the same file once more |
 | The screen stays at `WAIT FOR ESP32` | Unplug and replug the USB cable. If that does not help, flash the ESP32 again |
-| You cannot see the hotspot password | Unplug and replug the keyboard, wait about 1 minute and switch to the game or clock page |
+| You cannot see the hotspot password | Wait about 1 minute, then switch to the clock page. It is shown for 15 seconds. Switch away and back to see it again |
+| Without WiFi, the time shows `--:--` | Set the time on the official keymap page. It appears after about 10 seconds. Set it again after each power loss |
 | The time is wrong, or it stays at `CONNECTING WIFI` | Check that the WiFi is 2.4 GHz and the password is correct. If needed, set it up again through the hotspot |
 | `nostation.local` does not open | Use the IP address. If you just plugged the keyboard in, wait 1 minute. Check that it was not turned off |
 | Skill keys do nothing | The screen must be on the game page. They do nothing while the timer is running |
 | Typing is slow and temperature and humidity stay at `--` | Unplug and replug the USB cable once |
 | The game and clock pages are gone and only stock pages remain | After crashing 3 times in a row the plugin disables itself, and typing still works. Unplug and replug the USB cable to enable it again. If it keeps happening, go back to the stock firmware |
 | The game started over | Normal after the computer slept or the keyboard was replugged |
+
+---
+
+## 9. Appendix: have an AI check before you flash
+An AI assistant that can run commands on your computer (Claude Code, for example) can check things first and lower the risk of flashing the wrong file. Paste this:
+
+```text
+I want to flash this project's firmware to my Matrix Lab NOSTATION keyboard.
+Read the project's AGENTS.md, docs/quickstart.en.md and docs/recovery.md first. Then only check things. Do not flash and do not write anything:
+1. Check the two .uf2 files I downloaded: the SHA-256 matches the release page; in the main chip file, every write address is at or above 0x08020000 and the family ID is 0x57755A57; in the ESP32 file, the family ID is 0xD42BA06C.
+2. Confirm that the connected keyboard is a NOSTATION (USB 4D58:5748), and list any other Matrix keyboards so I do not mix them up.
+3. Confirm that I have backed up my keymap and lighting, and that I have the stock firmware nostation_20251117.uf2.
+4. Tell me what does not match and how to recover if something breaks. If anything is uncertain, ask me to stop.
+```
+
+An AI can be wrong too. Checking lowers the risk but does not guarantee success. When it is time to flash, do it yourself.
