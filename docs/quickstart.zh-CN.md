@@ -6,7 +6,9 @@
 
 ## 准备
 - 键盘直接接在电脑上，全程不要拔线（除了第 2 步）、不要切换 USB 切换器。
-- release 的两个文件：**主芯片文件**与 **ESP32 文件**，都是 `.uf2`。
+- 从 [release 页面](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest)下载两个文件：
+  - **主芯片文件**：`nostation-main-….uf2`
+  - **ESP32 文件**：`nostation-esp32-….uf2`
 - 一支手机，和 2.4 GHz 的 WiFi。
 - 建议先从[官方说明书](https://matrixlab.notion.site/nostation-manual)下载原厂固件 `nostation_20251117.uf2` 收好，想换回原厂时用。
 

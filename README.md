@@ -63,7 +63,7 @@ NOSTATION 板上有一顆 ESP32-C3，出廠時裡面是空的。這個專案把�
 ## 文件
 | | |
 |---|---|
-| **[快速部署](docs/quickstart.md)** | 拖兩個檔案、用手機設定 WiFi，約 5 分鐘。檔案要等 release 出來 |
+| **[快速部署](docs/quickstart.md)** | 拖兩個檔案、用手機設定 WiFi，約 5 分鐘。檔案在 [release 頁面](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest) |
 | [操作說明](docs/manual.md) | 每一步的細節、按鍵、設定、疑難排解 |
 | [AGENTS.md](AGENTS.md) | 給 AI 助理的說明。想自己改或自己編譯，叫你的 AI 先讀這份 |
 | [從原始碼編譯](docs/build.md) | 從原始碼編譯，一步一步裝到鍵盤 |

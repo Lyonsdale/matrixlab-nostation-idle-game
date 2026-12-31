@@ -6,7 +6,9 @@ Drag two files and set up WiFi on your phone. It takes about 5 minutes and needs
 
 ## What you need
 - The keyboard plugged directly into the computer. Do not unplug it (except in step 2) or switch a USB switch along the way.
-- The two files from the release: the **main chip file** and the **ESP32 file**, both `.uf2`.
+- Two files from the [release page](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest):
+  - **Main chip file**: `nostation-main-….uf2`
+  - **ESP32 file**: `nostation-esp32-….uf2`
 - A phone and a 2.4 GHz WiFi network.
 - We suggest downloading the stock firmware `nostation_20251117.uf2` from the [official manual](https://matrixlab.notion.site/nostation-manual) first, in case you want to go back.
 

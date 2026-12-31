@@ -1,6 +1,6 @@
 [繁體中文](manual.md) | [简体中文](manual.zh-CN.md) | **English**
 
-> **Draft: steps marked ⚠ have not been confirmed on hardware yet.** (The two release files themselves have not run on hardware either. Steps without ⚠ were confirmed with earlier versions.)
+> Both firmware files run on the author's keyboard. **Parts marked ⚠ have not been confirmed on hardware**. They are based on the code or on simulation.
 
 # NOSTATION Idle Game Firmware: User Manual
 
@@ -171,7 +171,7 @@ Only **2.4 GHz** WiFi is supported.
 
 When it works, the hotspot disappears and the clock page shows the correct time.
 
-⚠ The clock page first shows `WEB ADDRESS` and the keyboard's IP address for 5 seconds. You need it to open the web page.
+The clock page first shows `WEB ADDRESS` and the keyboard's IP address for 5 seconds. You need it to open the web page.
 
 - The WiFi password is stored only in the keyboard.
 - The time zone is fixed to Taiwan time (UTC+8). The time is synced automatically.
@@ -191,7 +191,7 @@ The table runs left to right like the keyboard. The light grid sits between colu
 
 | | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Top** | ESC | ⚠ Keep awake | | | | | | | Timer ＋ | Page |
+| **Top** | ESC | Keep awake | | | | | | | Timer ＋ | Page |
 | **Middle** | (with `MO(1)`: `ESP BOOT`) | | | | | | | | Timer main | |
 | **Bottom** | | Ice Spikes | Fireball | Lightning | Crescent Wave | Greatsword | Trapdoor | Light Bow | Timer － | `MO(1)` |
 
@@ -243,7 +243,7 @@ When time is up the screen shows `--:--`. Press any of the three keys to return 
 - The timer is cancelled when the computer sleeps or the keyboard is unplugged.
 - Skill keys do nothing while the timer is running.
 
-### ⚠ Clock page
+### Clock page
 Shows the date, time, WiFi signal, temperature and humidity above a sea. Pressing any key makes a splash.
 
 There are two layouts:
@@ -255,7 +255,7 @@ There are two layouts:
 
 **Finding the keyboard's IP address:** switch to the clock page. `WEB ADDRESS` and the IP address appear on the left for 5 seconds. To see them again, switch away and back with the page key. Nothing is shown while WiFi is not connected.
 
-### ⚠ Keep awake
+### Keep awake
 Stops the computer from turning its screen off when nobody is using it. The keyboard sends a wake signal every 60 seconds. Putting the computer to sleep yourself still works. It may not work on every computer.
 
 Use the second key from the left in the top row. It only works on the game page and the clock page.
@@ -281,7 +281,7 @@ The screen turns off with the computer. After waking up, the game starts over.
 
 ---
 
-## 5. ⚠ Web settings
+## 5. Web settings
 
 Your phone or computer must be on the **same WiFi** as the keyboard. The settings page itself is in Traditional Chinese only for now, so the button names below are given as shown, with a translation.
 
@@ -315,7 +315,7 @@ Turning it on with the key has no time limit. The key and the web page can overr
 
 ---
 
-## 6. ⚠ Show your own numbers (optional)
+## 6. Show your own numbers (optional)
 
 The clock page can show up to two percentages of your own, such as CPU usage, disk usage or download progress. Once you send them, the clock page switches layout and shows bars on the left.
 
@@ -430,7 +430,7 @@ Afterwards:
 | The screen stays at `WAIT FOR ESP32` | Unplug and replug the USB cable. If that does not help, flash the ESP32 again |
 | You cannot see the hotspot password | Unplug and replug the keyboard, wait about 1 minute and switch to the game or clock page |
 | The time is wrong, or it stays at `CONNECTING WIFI` | Check that the WiFi is 2.4 GHz and the password is correct. If needed, set it up again through the hotspot |
-| ⚠ `nostation.local` does not open | Use the IP address. If you just plugged the keyboard in, wait 1 minute. Check that it was not turned off |
+| `nostation.local` does not open | Use the IP address. If you just plugged the keyboard in, wait 1 minute. Check that it was not turned off |
 | Skill keys do nothing | The screen must be on the game page. They do nothing while the timer is running |
 | Typing is slow and temperature and humidity stay at `--` | Unplug and replug the USB cable once |
 | The game and clock pages are gone and only stock pages remain | After crashing 3 times in a row the plugin disables itself, and typing still works. Unplug and replug the USB cable to enable it again. If it keeps happening, go back to the stock firmware |

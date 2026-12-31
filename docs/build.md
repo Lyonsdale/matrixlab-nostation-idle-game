@@ -95,7 +95,7 @@ python -X utf8 tools/make_flash_backup.py work/esp32_backup/used_<時間>
 | | 甲：`esp_flash.py` | 乙：ESP BOOT |
 |---|---|---|
 | 做法 | 主晶片刷 `espflash`，由電腦程式寫 | 先做第 8 步刷好外掛，按 `ESP BOOT` 鍵，把 `.uf2` 拖進去 |
-| 驗證程度 | 寫舊版在實機用過很多次；寫 `solo` 只有模擬 | 在實機寫入舊版成功（約 47 秒）；寫 `solo` 只有模擬 |
+| 驗證程度 | 寫舊版在實機用過很多次；寫 `solo` 只有模擬 | 在實機寫入舊版與 `solo` 都成功（約 47 秒） |
 
 還沒刷外掛時用甲：
 ```

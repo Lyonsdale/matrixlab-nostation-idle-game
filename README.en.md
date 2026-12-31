@@ -65,7 +65,7 @@ Apart from the quick start and the user manual, the documents are in Traditional
 
 | | |
 |---|---|
-| **[Quick start](docs/quickstart.en.md)** | Drag two files and set up WiFi on your phone, about 5 minutes. The files come with the release |
+| **[Quick start](docs/quickstart.en.md)** | Drag two files and set up WiFi on your phone, about 5 minutes. Get the files from the [release page](https://github.com/Lyonsdale/matrixlab-nostation-idle-game/releases/latest) |
 | [User manual](docs/manual.en.md) | Every step in detail, keys, settings, troubleshooting |
 | [AGENTS.md](AGENTS.md) | For AI assistants. If you want to modify or build it yourself, have your AI read this first |
 | [Build from source](docs/build.md) | From source code to the keyboard, step by step |
