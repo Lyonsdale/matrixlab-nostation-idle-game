@@ -1,0 +1,51 @@
+menu "NOSTATION"
+    choice NOSTATION_NET
+        prompt "Network"
+        default NOSTATION_NET_NONE
+        config NOSTATION_NET_NONE
+            bool "None (first flash, WiFi never starts)"
+        config NOSTATION_NET_WIFI
+            bool "WiFi"
+        config NOSTATION_NET_QEMU
+            bool "QEMU virtual Ethernet (test only)"
+    endchoice
+    config NOSTATION_SOLO
+        bool "Single image, no WiFi update (flashed through ESP BOOT)"
+        default n
+        help
+            No OTA, no rollback, no signature and no shared password. The hotspot
+            password is made on first boot and shown on the keyboard screen.
+    config NOSTATION_NET_DELAY_MS
+        int "Delay before starting the network"
+        default 1000
+        help
+            Leaves time for the keyboard MCU to put the chip in download mode
+            if starting WiFi would pull the supply down.
+    config NOSTATION_TZ
+        string "Time zone (POSIX TZ)"
+        default "CST-8"
+    config NOSTATION_NTP
+        string "Time server"
+        default "pool.ntp.org"
+    config NOSTATION_USAGE_MAX_AGE
+        int "Seconds before a usage figure counts as unknown"
+        default 1800
+    config NOSTATION_AWAKE_S
+        int "Seconds between wake key presses while keep-awake is on"
+        default 60
+    config NOSTATION_AWAKE_TTL
+        int "Seconds the API keeps awake on when it gives no time (renew before that)"
+        default 300
+    config NOSTATION_LINK_OFF_MS
+        int "Keyboard offline for at least this long, then back, counts as a keyboard restart (the idle game starts over)"
+        default 1000
+    config NOSTATION_TEST_FAIL
+        bool "Test only: never confirm the update (forces a rollback)"
+        default n
+    config NOSTATION_TEST_CRASH
+        bool "Test only: crash at boot"
+        default n
+    config NOSTATION_TEST_PAD_KB
+        int "Test only: make the image this many KB bigger (checks that large images boot)"
+        default 0
+endmenu

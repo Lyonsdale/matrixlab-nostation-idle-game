@@ -1,0 +1,6 @@
+# 只給舊版（wifi、safe、qemu）：有 WiFi 更新、兩份韌體、要簽章金鑰。正式版 solo 不用這個檔案
+# 更新失敗自動退回；只接受同一把金鑰簽章的韌體。不燒錄 eFuse
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="signing_key.pem"

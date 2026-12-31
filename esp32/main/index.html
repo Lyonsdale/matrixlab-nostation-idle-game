@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NOSTATION</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.6 system-ui,sans-serif;max-width:34rem;margin:0 auto;padding:1.25rem}
+h1{font-size:1.4rem;margin:0 0 1rem}h2{font-size:1.05rem;margin:2rem 0 .5rem}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem 1rem;margin:0}dt{opacity:.7}dd{margin:0;overflow-wrap:anywhere}
+label{display:block;margin:.6rem 0 .2rem}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:.55rem;border-radius:.4rem;border:1px solid #8886}
+button{margin-top:.8rem;background:#1f6feb;color:#fff;border:0;cursor:pointer}button:disabled{opacity:.5}
+#msg{min-height:1.6em;margin-top:1rem;font-weight:600}#msg:not(:empty){position:sticky;top:0;padding:.4rem 0;background:Canvas}
+.row{display:flex;gap:.5rem}.row>*{flex:1;min-width:0;margin:0}.row select{text-overflow:ellipsis}.row .f{flex:none;width:auto}.s{white-space:nowrap;padding:.55rem .2rem;background:#8882;color:inherit;border:1px solid #8886}.f{padding:.55rem .8rem}
+p{margin:.3rem 0}h3{font-size:1rem;margin:1.2rem 0 .3rem}#uf{margin-top:.6rem}form .row+.row{margin-top:.5rem}
+</style></head><body>
+<h1>NOSTATION</h1><dl id="st"></dl><div id="msg" role="status"></div>
+<main>
+<section id="wi"><h2>WiFi 設定</h2>
+<form id="wf"><label for="nets">網路名稱（只支援 2.4 GHz）</label>
+<div class="row"><select id="nets"></select><button type="button" id="scan" class="s f">搜尋</button></div>
+<div id="own" hidden><label for="ssid">自己輸入名稱</label><input id="ssid" maxlength="32" autocomplete="off"></div>
+<label for="wp">WiFi 密碼（你家路由器的密碼）</label><input id="wp" type="password" maxlength="63" autocomplete="off">
+<button>儲存並重新開機</button></form></section>
+<section id="md" hidden><h2>網址</h2><dl><dt>名稱</dt><dd id="mn"></dd><dt>IP</dt><dd id="mp"></dd></dl><button class="s" id="mb"></button>
+<p id="mo">關閉後，只能用 IP 開啟。</p></section>
+<section id="ts" hidden><h2>測試</h2><h3>持續喚醒</h3><p>開啟期間，電腦不會自動關閉螢幕。</p>
+<form id="am"><label for="mi">開幾分鐘（1–1440）</label><div class="row"><input id="mi" type="number" min="1" max="1440" inputmode="numeric" required><button class="f">開啟</button></div></form>
+<form id="au"><label for="un">開到幾點</label><div class="row"><input id="un" type="time" required><button class="f">開啟</button></div></form>
+<button class="s" id="ao">關閉持續喚醒</button>
+<h3>用量</h3><p>送到鍵盤的時鐘頁，第二列可以不填。</p><dl><dt>名稱</dt><dd>最多 6 個字<br>英文、數字或 - . : %</dd><dt>數值</dt><dd>0–100，留空會顯示 --</dd></dl>
+<form id="uf"><div class="row"><input aria-label="名稱 1" placeholder="名稱" required><input aria-label="數值 1" placeholder="0–100" type="number" min="0" max="100" step="any"></div>
+<div class="row"><input aria-label="名稱 2" placeholder="名稱（可不填）"><input aria-label="數值 2" placeholder="0–100" type="number" min="0" max="100" step="any"></div>
+<button>送出用量</button></form></section></main>
+<script>
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t,hd={'X-Nostation':'1'};
+const zh={'saved, restarting':'已儲存，正在重新開機','invalid name or password':'名稱或密碼格式不對','time not synced':'鍵盤還沒對時，不能設定到幾點，請改用「開幾分鐘」'};
+const er={400:'內容不對，請檢查後再試',403:'鍵盤拒絕了這個要求，請重新整理網頁再試',404:'鍵盤的版本沒有這項功能',409:'鍵盤現在不能這樣做，請稍後再試'};
+const show=(j,c,ok)=>say(zh[j.msg]||(c<300?ok||j.msg:er[c]||'鍵盤發生錯誤（'+c+'），請再試一次'));
+const post=async(u,b,ok)=>{say('傳送中…');try{const r=await fetch(u,{method:'POST',headers:hd,body:typeof b=='string'?b:JSON.stringify(b)});show(await r.json().catch(()=>({})),r.status,ok);st();if(r.ok&&ok){const t=$('msg').textContent;setTimeout(()=>$('msg').textContent==t&&say(''),8e3)}}catch(e){say('連不上鍵盤，請再試一次')}};
+const hm=m=>[m>59&&Math.floor(m/60)+' 小時',m%60&&m%60+' 分'].filter(Boolean).join(' ');
+const aw=s=>(s.awake?'開':'關')+(!s.awake?'':s.awake_left<0?'，沒有期限':'，剩 '+hm(Math.max(1,Math.ceil(s.awake_left/60))));
+let ip,mdns,old;
+const link=u=>Object.assign(document.createElement('a'),{href:u,textContent:u});
+function more(s){$('ts').hidden=$('md').hidden=!('mdns'in s);const k=s.ip+s.setup+s.mdns,l='http://nostation.local';if(k==old)return;old=k;mdns=s.mdns;ip=s.setup?'':'http://'+s.ip;
+$('mn').replaceChildren(mdns?link(l):'已關閉');$('mp').replaceChildren(ip?link(ip):'還沒連上 WiFi');$('mo').hidden=!mdns;
+$('mb').textContent=(mdns?'關閉':'重新開啟')+' nostation.local'}
+async function st(){try{const s=await(await fetch('/api/status')).json(),h=Math.floor(s.uptime/3600),m=Math.floor(s.uptime%3600/60);
+const rows=[['版本',s.version+(s.pending?'（確認中）':'')],['編譯時間',s.built],...(s.slot?[['目前使用',s.slot]]:[]),['IP',s.ip],['訊號',s.rssi?s.rssi+' dBm':'未連線'],...('mdns'in s?[['持續喚醒',aw(s)]]:[]),['開機時間',h+' 小時 '+m+' 分'],['上次重置',s.reset],['可用記憶體',Math.round(s.heap/1024)+' KB']];
+$('st').replaceChildren(...rows.flatMap(([a,b])=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;return[t,d]}));more(s)}catch(e){}}
+st();setInterval(st,5000);
+const opt=(t,v,x)=>Object.assign(new Option(t,v),x),fill=(t,a=[])=>{$('nets').replaceChildren(opt(t,'',{disabled:true,selected:true}),...a.map(n=>opt(n.ssid+'（'+(n.open?'無密碼，':'')+(n.rssi>-60?'訊號強':n.rssi>-75?'訊號中':'訊號弱')+'）','='+n.ssid)),opt('自己輸入…','own'));own()};
+const own=()=>{const o=$('nets').value=='own';$('own').hidden=!o;$('ssid').required=o;if(o)$('ssid').focus()};$('nets').onchange=own;$('nets').required=true;fill('請先按「搜尋」');
+$('scan').onclick=async()=>{const b=$('scan');b.disabled=true;say('搜尋中…');try{const r=await fetch('/api/scan',{headers:hd}),j=await r.json();if(!r.ok)return show(j,r.status);
+const best=new Map;for(const n of j)if(n.ssid&&!(best.get(n.ssid)?.rssi>=n.rssi))best.set(n.ssid,n);
+const a=[...best.values()].sort((x,y)=>y.rssi-x.rssi);fill(a.length?'請選擇網路（找到 '+a.length+' 個）':'沒有找到網路',a);
+say(a.length?'找到 '+a.length+' 個網路，請從選單選擇':'沒有找到網路，請再試一次')}catch(e){say('連線中斷，請再試一次')}finally{b.disabled=false}};
+$('wf').onsubmit=e=>{e.preventDefault();post('/api/wifi',{ssid:$('nets').value=='own'?$('ssid').value:$('nets').value.slice(1),pass:$('wp').value})};
+const on=(b,t)=>post('/api/awake',{on:true,...b},'已開啟，'+t+'自動關閉');
+$('am').onsubmit=e=>{e.preventDefault();const m=+$('mi').value;on({minutes:m},hm(m)+'後')};
+$('au').onsubmit=e=>{e.preventDefault();const u=$('un').value.slice(0,5);on({until:u},'到 '+u+' ')};
+$('ao').onclick=()=>post('/api/awake',{on:false},'已關閉持續喚醒');
+$('mb').onclick=()=>mdns?post('/api/mdns',{on:false},'已關閉 nostation.local'+(ip?'，請改用 '+ip:'')):post('/api/mdns',{on:true},'已開啟 nostation.local');
+const ui=[...$('uf').querySelectorAll('input')];for(const i of[0,2])Object.assign(ui[i],{maxLength:6,pattern:'[A-Za-z0-9.:%\\-]+',title:'可用英文、數字和 - . : %',autocomplete:'off'});
+$('uf').onsubmit=e=>{e.preventDefault();const[a,x,b,y]=ui.map(i=>i.value.toUpperCase());if(!b&&y)return say('第二列有數值，請填名稱');if(a==b)return say('兩個名稱不能相同');
+post('/api/usage','{'+[[a,x],[b,y]].filter(r=>r[0]).map(([k,v])=>JSON.stringify(k)+':'+(v?+v:null)).join()+'}','已送出，鍵盤的時鐘頁會顯示')};
+</script></body></html>

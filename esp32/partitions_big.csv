@@ -1,0 +1,9 @@
+# 加大的配置：把原本沒分配的 368 KB 平分給兩格韌體（每格 1792 -> 1984 KB）。secret 搬到前面的空位。
+# 開機程式、nvs（WiFi 設定）、phy_init、otadata、ota_0 的起點都和 partitions.csv 相同。換配置要經 USB 寫入，不能用 WiFi，見 tools/README.md
+# 名稱,   類型, 子類型,  位址,      大小
+nvs,      data, nvs,     0x9000,    0x6000
+phy_init, data, phy,     0xf000,    0x1000
+otadata,  data, ota,     0x10000,   0x2000
+secret,   data, nvs,     0x12000,   0x4000
+ota_0,    app,  ota_0,   0x20000,   0x1f0000
+ota_1,    app,  ota_1,   0x210000,  0x1f0000

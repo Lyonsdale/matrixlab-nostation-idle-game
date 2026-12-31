@@ -1,0 +1,2 @@
+dependencies:
+  espressif/mdns: "^1.8.0"      # 用 http://nostation.local 開啟網頁

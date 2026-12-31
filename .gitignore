@@ -1,0 +1,14 @@
+__pycache__/
+build/
+# 編譯產物、你自己的金鑰與密碼、備份、原廠韌體：都只留在本機
+work/
+firmware/
+*.pem
+*.bin
+*.uf2
+*.gif
+*.png
+!docs/images/*.gif
+!docs/images/*.png
+sdkconfig
+sdkconfig.old

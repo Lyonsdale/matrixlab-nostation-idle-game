@@ -1,0 +1,5 @@
+# 正式版的配置：只有一份韌體，由 ESP BOOT 或 tools/esp_flash.py 寫入。nvs、phy_init 的位置和舊配置相同，WiFi 設定會保留。改了這個檔案，tools/esp_flash.py 的 KNOWN 也要改
+# 名稱,   類型, 子類型,  位址,      大小
+nvs,      data, nvs,     0x9000,    0x6000
+phy_init, data, phy,     0xf000,    0x1000
+factory,  app,  factory, 0x10000,   0x3f0000

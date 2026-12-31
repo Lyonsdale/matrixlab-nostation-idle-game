@@ -1,0 +1,5 @@
+CONFIG_NOSTATION_NET_WIFI=y
+# 正式版：沒有 WiFi 更新、只有一份韌體、沒有簽章與共用密碼，同一個檔案可以燒到任何一台
+# 檔案有沒有壞：寫入時逐段核對 MD5，開機程式每次開機再核對 SHA-256
+CONFIG_NOSTATION_SOLO=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_solo.csv"
